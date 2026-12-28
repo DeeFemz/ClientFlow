@@ -1,0 +1,16 @@
+export const navigation = [
+  {slug:"dashboard",label:"Dashboard",icon:"grid"},
+  {slug:"clients",label:"Clients",icon:"users"},
+  {slug:"projects",label:"Projects",icon:"folder"},
+  {slug:"tasks",label:"Tasks",icon:"check"},
+  {slug:"invoices",label:"Invoices",icon:"receipt"},
+  {slug:"quotations",label:"Quotations",icon:"file"},
+  {slug:"payments",label:"Payments",icon:"wallet"},
+  {slug:"expenses",label:"Expenses",icon:"wallet"},
+  {slug:"calendar",label:"Calendar",icon:"calendar"},
+  {slug:"reports",label:"Reports",icon:"chart"},
+  {slug:"activity",label:"Activity",icon:"clock"},
+  {slug:"team",label:"Team",icon:"users"},
+  {slug:"settings",label:"Business settings",icon:"settings"},
+  {slug:"subscription",label:"Subscription",icon:"file"},
+];

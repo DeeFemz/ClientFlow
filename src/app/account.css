@@ -1,0 +1,27 @@
+.account-page{min-height:100vh;background:var(--bg);display:flex;flex-direction:column}
+.account-header{background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:14px clamp(16px,4vw,56px);gap:12px}
+.account-layout{width:min(1100px,100%);margin:0 auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;padding:32px 20px;flex:1}
+.account-nav{display:flex;flex-direction:column;gap:3px;align-items:stretch}
+.account-nav .nav-caption{margin:8px 10px}
+.account-nav a{padding:9px 10px;border-radius:8px;color:var(--muted);font-size:14px}
+.account-nav a:hover,.account-nav a[aria-current="page"]{background:var(--hover);color:var(--accent-text)}
+.account-content{min-width:0}
+.account-content .settings-form{margin-top:0}
+.profile-image{display:flex;align-items:center;gap:14px}
+.profile-image img{width:54px;height:54px;border-radius:12px;object-fit:cover}
+.profile-image .workspace-avatar{width:54px;height:54px}
+.settings-form .inline-check{flex-direction:row;align-items:center;gap:9px}
+.inline-check input{accent-color:var(--purple)}
+.information-page{width:min(800px,100%);margin:0 auto;padding:40px 20px 64px;flex:1}
+.information-page h1{font-size:clamp(32px,5vw,48px);letter-spacing:-2px;font-weight:750;margin:8px 0 20px}
+.information-page section{margin-top:22px}
+.information-page h2{font-size:20px;font-weight:700;letter-spacing:-.5px;margin-bottom:5px}
+.information-page section p{color:var(--muted);line-height:1.75}
+.draft-notice{padding:12px 15px;border-radius:10px;background:var(--hover);color:var(--accent-text)}
+.shared-footer{gap:12px;flex-wrap:wrap}
+.shared-footer nav{display:flex;flex-wrap:wrap;gap:16px}
+.shared-footer a:hover{text-decoration:underline}
+.auth-legal{margin-top:14px;font-size:13px;color:var(--muted)}
+.auth-legal a{color:var(--accent-text);text-decoration:underline}
+@media(max-width:720px){.account-layout{grid-template-columns:1fr;gap:18px;padding:16px 12px}.account-nav{flex-direction:row;flex-wrap:wrap}.account-nav .nav-caption{width:100%}.account-header .brand{font-size:19px}.information-page{padding-top:24px}}
+

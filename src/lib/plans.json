@@ -1,0 +1,6 @@
+[
+  {"id":"free","name":"Free","monthlyPrice":0,"currency":"USD","limits":null,"features":null},
+  {"id":"starter","name":"Starter","monthlyPrice":15,"currency":null,"limits":null,"features":null},
+  {"id":"professional","name":"Professional","monthlyPrice":25,"currency":null,"limits":null,"features":null},
+  {"id":"business","name":"Business","monthlyPrice":40,"currency":null,"limits":null,"features":null}
+]

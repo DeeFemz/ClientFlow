@@ -1,0 +1,17 @@
+import store from "@/lib/business-store.cjs";
+import { NextResponse } from "next/server";
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export async function GET() { return NextResponse.json(store.read()); }
+async function mutate(request: Request) {
+  try {
+    const body = await request.json();
+    return NextResponse.json(store.change(request.method,String(body.type || ""),String(body.id || ""),body.record || {}));
+  } catch (error) {
+    const e = error as Error & {status?:number};
+    return NextResponse.json({error:e.message || "Unable to save record."},{status:e.status || 400});
+  }
+}
+export const POST = mutate;
+export const PATCH = mutate;
+export const DELETE = mutate;

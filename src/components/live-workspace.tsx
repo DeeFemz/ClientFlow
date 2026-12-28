@@ -1,0 +1,263 @@
+"use client";
+
+import Link from "next/link";
+import {useRouter} from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { WorkspaceSidebar, WorkspaceTopbar } from "./workspace-chrome";
+import { Icon } from "./icons";
+import { navigation } from "@/lib/navigation";
+import { BusinessReports } from "./business-reports";
+import { BusinessSettingsForm, settingsApi } from "./business-settings-form";
+import { PlanComparison } from "./plan-comparison";
+import { defaultBusinessSettings, type BusinessSettings } from "@/lib/business-settings";
+import {defaultPreferences,readPreferences,formatLocalDate} from "@/lib/local-preferences";
+import {useDialogFocus} from "./dialog-focus";
+
+type Item = {description:string; amount:number};
+type RecordType = {id:string; type:string; name:string; detail:string; amount:number; date:string; clientId:string; projectId:string; invoiceId:string; status:string; items:Item[]; priority?:string; subtotal?:number; taxAmount?:number; taxRateBps?:number; email?:string; phone?:string; notes?:string; progress?:number; assignee?:string; paymentReference?:string; createdAt?:string};
+type Activity = {id:string;action:string;type:string;recordId:string;name:string;clientId:string;projectId:string;at:string};
+type Database = {version:number; records:RecordType[];activities?:Activity[]};
+const editable = ["clients","projects","tasks","invoices","quotations","payments","expenses"];
+const singular:Record<string,string> = {clients:"client",projects:"project",tasks:"task",invoices:"invoice",quotations:"quotation",payments:"payment",expenses:"expense"};
+const descriptions:Record<string,string> = {
+  clients:"Keep client contacts and business notes together.",
+  projects:"Track project progress, clients and deadlines.",
+  tasks:"Organise work, priorities and upcoming deadlines.",
+  invoices:"Review invoice amounts, due dates and payment status.",
+  quotations:"Prepare and manage client quotations.",
+  payments:"Track payments recorded against your invoices.",
+  expenses:"Keep a record of business spending."
+};
+const money = (n:number) => "₦" + (n/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
+const today = () => {
+  const d=new Date();
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+};
+async function api(method="GET",body?:unknown):Promise<Database> {
+  const response=await fetch("/api/records",{method,cache:"no-store",headers:{"Content-Type":"application/json"},...(body ? {body:JSON.stringify(body)} : {})});
+  const data=await response.json();
+  if (!response.ok) throw new Error(data.error || "Unable to save records.");
+  return data;
+}
+
+function RecordEditor({type,record,rows,busy,error,defaultTaxRateBps,onClose,onSave}:{type:string;record?:RecordType;rows:RecordType[];busy:boolean;error:string;defaultTaxRateBps:number;onClose:()=>void;onSave:(record:unknown)=>Promise<void>}) {
+  const initial=record?.items?.length ? record.items : [{description:record?.detail || "",amount:record?.subtotal ?? record?.amount ?? 0}];
+  const [items,setItems]=useState<Item[]>(initial);
+  const [taxRate,setTaxRate]=useState(String((record ? record.taxRateBps || 0 : defaultTaxRateBps)/100));
+  const [dirty,setDirty]=useState(false);
+  const dialogRef=useRef<HTMLDivElement>(null);
+  useDialogFocus(true,dialogRef);
+  function requestClose(){if(!dirty||window.confirm("Discard your unsaved changes?"))onClose();}
+  useEffect(()=>{
+    if(!dirty)return;
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};
+    window.addEventListener("beforeunload",warn);return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty]);
+  const isDocument=["invoices","quotations"].includes(type);
+  const hasAmount=["projects","payments","expenses"].includes(type);
+  const options=(kind:string)=>rows.filter(r=>r.type===kind).map(r=><option key={r.id} value={r.id}>{r.name}</option>);
+  const select=(label:string,name:"clientId"|"projectId"|"invoiceId",kind:string,required=false)=><label>{label}<select name={name} required={required} defaultValue={record?.[name] || ""}><option value="">Select {singular[kind]}</option>{options(kind)}</select></label>;
+  async function submit(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f=new FormData(e.currentTarget);
+    const value:Record<string,unknown>=Object.fromEntries(f.entries());
+    value.amount=hasAmount ? Math.round(Number(value.amount || 0)*100) : 0;
+    if(isDocument) {
+      value.items=items;
+      value.amount=items.reduce((a,i)=>a+i.amount,0);
+      value.taxRateBps=Math.round(Number(taxRate || 0)*100);
+    }
+    await onSave(value);
+  }
+  useEffect(()=>{
+    const key=(e:KeyboardEvent)=>{if(e.key==="Escape" && !busy) requestClose();};
+    window.addEventListener("keydown",key);
+    return ()=>window.removeEventListener("keydown",key);
+  });
+  return <div className="modal-overlay" onMouseDown={e=>{if(e.target===e.currentTarget && !busy)requestClose();}}>
+    <div ref={dialogRef} className="modal live-modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+      <div className="panel-heading"><h2 id="edit-title">{record ? "Edit " : "Add "}{singular[type]}</h2><button type="button" className="icon-button" onClick={requestClose} aria-label="Close dialog"><Icon name="close"/></button></div>
+      <form onSubmit={submit} onChange={()=>setDirty(true)} onClick={e=>{if((e.target as HTMLElement).closest("button[type='button']")?.closest(".line-field"))setDirty(true);}}>
+        <label>{isDocument ? (type==="invoices" ? "Invoice reference" : "Quotation reference") : "Name"}<input name="name" required={type!=="invoices" || !!record} autoFocus maxLength={160} placeholder={type==="invoices" && !record ? "Assigned automatically if left blank" : ""} defaultValue={record?.name || ""}/></label>
+        {["projects","invoices","quotations"].includes(type) && select("Client","clientId","clients",true)}
+        {["tasks","invoices","quotations"].includes(type) && select("Project (optional)","projectId","projects")}
+        {type==="payments" && select("Invoice","invoiceId","invoices",true)}
+        {type==="payments" && <label>Payment reference<input name="paymentReference" required={!record} maxLength={160} placeholder="Bank or transaction reference" defaultValue={record?.paymentReference || ""}/></label>}
+        {hasAmount && <label>Amount (₦)<input type="number" name="amount" min="0.01" step="0.01" required defaultValue={record?.amount ? record.amount/100 : ""}/></label>}
+        {isDocument && <div><strong>Line items</strong>{items.map((item,i)=><div key={i} className="line-field">
+          <label>Description<input required value={item.description} onChange={e=>setItems(old=>old.map((v,j)=>i===j?{...v,description:e.target.value}:v))}/></label>
+          <label>Amount (₦)<input type="number" min="0.01" step="0.01" required value={item.amount ? item.amount/100 : ""} onChange={e=>setItems(old=>old.map((v,j)=>i===j?{...v,amount:Math.round(Number(e.target.value)*100)}:v))}/></label>
+          {items.length>1 && <button type="button" className="row-action delete" onClick={()=>setItems(old=>old.filter((_,j)=>i!==j))}>Remove line</button>}
+        </div>)}
+          <button type="button" className="button secondary" onClick={()=>{setDirty(true);setItems(old=>[...old,{description:"",amount:0}]);}}>＋ Add line</button>
+          <label>Tax rate (%)<input type="number" min="0" max="100" step="0.01" value={taxRate} onChange={e=>setTaxRate(e.target.value)}/></label>
+          <p className="live-subtitle">Subtotal: {money(items.reduce((a,i)=>a+i.amount,0))}</p>
+          <p className="live-subtitle">Tax: {money(Math.round(items.reduce((a,i)=>a+i.amount,0)*Number(taxRate || 0)/100))}</p>
+          <p className="live-subtitle">Total: {money(items.reduce((a,i)=>a+i.amount,0)+Math.round(items.reduce((a,i)=>a+i.amount,0)*Number(taxRate || 0)/100))}</p>
+        </div>}
+        {type!=="clients" && <label>{type==="invoices" ? "Due date" : type==="projects" || type==="tasks" ? "Deadline" : "Date"}<input type="date" name="date" defaultValue={record?.date || today()}/></label>}
+        {["projects","tasks"].includes(type) && <label>Status<select name="status" defaultValue={record?.status || (type==="tasks"?"To do":"Pending")}>
+          {(type==="tasks"?["To do","In progress","Completed"]:["Pending","In progress","In review","Completed","Cancelled"]).map(s=><option key={s}>{s}</option>)}
+        </select></label>}
+        {type==="tasks" && <label>Priority<select name="priority" defaultValue={record?.priority || "Medium"}>{["Low","Medium","High","Urgent"].map(p=><option key={p}>{p}</option>)}</select></label>}
+        {type==="tasks" && <label>Assignee name<input name="assignee" maxLength={160} defaultValue={record?.assignee || ""}/></label>}
+        {type==="projects" && <label>Progress (%)<input name="progress" type="number" min="0" max="100" step="1" defaultValue={record?.progress || 0}/></label>}
+        {type==="clients" && <><label>Email<input name="email" type="email" maxLength={254} defaultValue={record?.email || ""}/></label><label>Phone<input name="phone" type="tel" maxLength={60} defaultValue={record?.phone || ""}/></label></>}
+        <label>{type==="clients"?"Contact details (additional)":"Notes"}<textarea name="detail" maxLength={2000} defaultValue={record?.detail || ""}/></label>
+        {type==="clients" && <label>Business notes<textarea name="notes" maxLength={2000} defaultValue={record?.notes || ""}/></label>}
+        {error && <p className="live-error" role="alert">{error}</p>}
+        <div className="modal-actions"><button type="button" className="button secondary" onClick={requestClose}>Cancel</button><button type="submit" className="button primary" disabled={busy}>{busy?"Saving…":"Save record"}</button></div>
+      </form>
+    </div>
+  </div>;
+}
+const message = (e:unknown) => e instanceof Error ? e.message : "Something went wrong.";
+
+export function LiveWorkspace({section,recordId,create=false,saved=false}:{section:string;recordId?:string;create?:boolean;saved?:boolean}) {
+  const router=useRouter();
+  const [db,setDb]=useState<Database>({version:1,records:[]});
+  const [settings,setSettings]=useState<BusinessSettings>(defaultBusinessSettings);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  const [editor,setEditor]=useState<{type:string; record?:RecordType}|null>(create&&editable.includes(section)?{type:section}:null);
+  const [printing,setPrinting]=useState<RecordType|null>(null);
+  const [profile,setProfile]=useState<RecordType|null>(null);
+  const [menu,setMenu]=useState(false);
+  const [query,setQuery]=useState("");
+  const [taskFilter,setTaskFilter]=useState("All");
+  const [busy,setBusy]=useState(false);
+  const [refreshing,setRefreshing]=useState(false);
+  const [notice,setNotice]=useState(saved?"Record saved.":"");
+  const [preferences,setPreferences]=useState(defaultPreferences);
+  useEffect(()=>{
+    const sync=()=>setPreferences(readPreferences());
+    sync();window.addEventListener("storage",sync);window.addEventListener("clientflow-preferences",sync);
+    return ()=>{window.removeEventListener("storage",sync);window.removeEventListener("clientflow-preferences",sync);};
+  },[]);
+  const refreshLock=useRef(false);
+  const openedRecord=useRef("");
+  const refresh=useCallback(async()=>{
+    if(refreshLock.current)return;
+    refreshLock.current=true;setRefreshing(true);setNotice("");
+    try {const [records,preferences]=await Promise.all([api(),settingsApi()]);setDb(records);setSettings(preferences);setError("");setNotice("Workspace updated.");}
+    catch(e){setError("Unable to refresh. "+message(e));}
+    finally{refreshLock.current=false;setRefreshing(false);}
+  },[]);
+  const reload=useCallback(async()=>{
+    setLoading(true);
+    try {const [records,preferences]=await Promise.all([api(),settingsApi()]);setDb(records);setSettings(preferences);setError("");} catch(e){setError(message(e));} finally{setLoading(false);}
+  },[]);
+  useEffect(()=>{void reload();},[reload]);
+  useEffect(()=>{
+    if(!recordId||loading||openedRecord.current===recordId)return;
+    const record=db.records.find(r=>r.id===recordId&&r.type===section);
+    if(record){openedRecord.current=recordId;if(["clients","projects"].includes(record.type))setProfile(record);else setEditor({type:record.type,record});}
+  },[recordId,loading,db.records,section]);
+  useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(""),3000);return ()=>window.clearTimeout(timer);},[notice]);
+  const rows=db.records;
+  const byType=(t:string)=>rows.filter(r=>r.type===t);
+  const find=(id:string)=>rows.find(r=>r.id===id);
+  const paid=(id:string)=>byType("payments").filter(r=>r.invoiceId===id).reduce((a,r)=>a+r.amount,0);
+  const balance=(r:RecordType)=>Math.max(0,r.amount-paid(r.id));
+  const status=(r:RecordType)=>r.type!=="invoices" ? r.status : balance(r)===0 ? "Paid" : paid(r.id)>0 ? (r.date && r.date<today() ? "Partially paid · Overdue" : "Partially paid") : r.date && r.date<today() ? "Overdue" : "Unpaid";
+  const revenue=byType("payments").reduce((a,r)=>a+r.amount,0);
+  const outstanding=byType("invoices").reduce((a,r)=>a+balance(r),0);
+  const label=navigation.find(n=>n.slug===section)?.label || "Dashboard";
+  const href=(s:string)=>s==="dashboard" ? "/dashboard" : "/workspace/"+s;
+  const visible=useMemo(()=>rows.filter(r=>r.type===section && (r.name+" "+r.detail+" "+(r.email || "")+" "+(r.phone || "")+" "+(r.assignee || "")).toLowerCase().includes(query.toLowerCase()) &&
+    (section!=="tasks" || taskFilter==="All" || r.status===taskFilter || (taskFilter==="Overdue" && r.status!=="Completed" && !!r.date && r.date<today()))).slice().reverse(),[rows,section,query,taskFilter]);
+  async function change(method:string,type:string,id:string,record?:unknown) {
+    setBusy(true);setError("");
+    try {setDb(await api(method,{type,id,record}));return true;} catch(e){setError(message(e));return false;} finally{setBusy(false);}
+  }
+  function closeEditor(didSave=false){setEditor(null);setError("");if(create)router.replace("/workspace/"+section+(didSave?"?saved=1":""),{scroll:false});}
+  async function remove(r:RecordType) {
+    if(window.confirm("Delete "+r.name+"?")) await change("DELETE",r.type,r.id);
+  }
+  function exportData() {
+    const url=URL.createObjectURL(new Blob([JSON.stringify({...db,settings},null,2)],{type:"application/json"}));
+    const a=document.createElement("a");a.href=url;a.download="clientflow-workspace.json";a.click();URL.revokeObjectURL(url);
+  }
+  async function savePreferences(value:BusinessSettings) {
+    setSettings(await settingsApi("PATCH",value));
+  }
+  function table(list:RecordType[],emptyType?:string) {
+    if(!list.length) return <div className="live-empty"><h3>{emptyType ? "No "+emptyType+" yet" : "No records to show"}</h3><p>{emptyType ? "Add your first record to get started." : "New records will appear here."}</p>{emptyType && editable.includes(emptyType) && <button className="button primary" onClick={()=>setEditor({type:emptyType})}>Add {singular[emptyType]}</button>}</div>;
+    return <div className="table-wrap"><table><thead><tr><th>Name</th><th>Details</th><th>Status</th><th>Date</th><th>Amount</th><th>Actions</th></tr></thead><tbody>{list.map(r=><tr key={r.id}>
+      <td><strong>{r.name}</strong></td><td>{find(r.clientId)?.name || find(r.projectId)?.name || find(r.invoiceId)?.name || r.email || r.phone || r.detail || "—"}</td><td><span className="status-badge">{status(r)}</span>{r.type==="tasks" && <div className="live-subtitle">{r.priority || "Medium"} priority{r.assignee ? " · "+r.assignee : ""}</div>}{r.type==="projects" && <div className="live-subtitle">{r.progress || 0}% complete</div>}</td><td>{formatLocalDate(r.date,preferences)}{r.type==="tasks" && r.date && r.date<today() && r.status!=="Completed" && <div className="live-subtitle">Overdue</div>}</td><td>{r.amount ? money(r.amount) : "—"}</td>
+      <td>{["clients","projects"].includes(r.type) && <button className="row-action" onClick={()=>setProfile(r)}>View</button>}<button className="row-action" onClick={()=>setEditor({type:r.type,record:r})}>Edit</button>{r.type==="invoices" && <button className="row-action" onClick={()=>{setPrinting(r);requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));}}>Print</button>}<button className="row-action delete" disabled={busy} onClick={()=>void remove(r)}>Delete</button></td>
+    </tr>)}</tbody></table></div>;
+  }
+  function chart() {
+    const now=new Date();
+    const months=Array.from({length:6},(_,i)=>{
+      const d=new Date(now.getFullYear(),now.getMonth()-5+i,1);
+      const prefix=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+      return {label:d.toLocaleString("en",{month:"short"}),amount:byType("payments").filter(p=>p.date.startsWith(prefix)).reduce((a,p)=>a+p.amount,0)};
+    });
+    const max=Math.max(1,...months.map(m=>m.amount));
+    return <section className="panel"><div className="panel-heading"><div><h2>Payment overview</h2><p>Receipts over the last six months</p></div><span className="chart-period">6 months</span></div><div className="live-chart" aria-label="Monthly recorded payments">{months.map(m=><div key={m.label} className="live-bar-col" title={m.label+" · "+money(m.amount)}><small>{m.amount ? money(m.amount) : ""}</small><div className="live-bar" style={{height:Math.round(m.amount/max*130)}}/><small>{m.label}</small></div>)}</div>{!revenue&&<p className="chart-caption">Recorded payments will appear here.</p>}</section>;
+  }
+  const metrics=[["wallet","Payments received",money(revenue),"purple"],["users","Total clients",byType("clients").length,"mint"],["folder","Active projects",byType("projects").filter(r=>!["Completed","Cancelled"].includes(r.status)).length,"peach"],["receipt","Outstanding",money(outstanding),"blue"]];
+  return <div className="workspace">
+    <WorkspaceSidebar section={section} open={menu} close={()=>setMenu(false)} name={settings.name} logo={settings.logo}/>
+    <main className="workspace-main"><WorkspaceTopbar label={label} section={section} records={rows} activities={db.activities || []} onMenu={()=>setMenu(true)} onRefresh={()=>void refresh()} refreshing={refreshing}/>
+      <div className="workspace-content live-content">
+        {notice && <div className="workspace-notice" role="status">{notice}</div>}
+        {error && <div className="live-error" role="alert">{error} <button className="row-action" onClick={()=>void reload()}>Reload</button></div>}
+        {loading ? <div className="workspace-skeleton" role="status" aria-label="Loading workspace"><div/><div/><div/></div> : section==="dashboard" ? <>
+          <div className="page-heading dashboard-heading"><div><div className="eyebrow plain">WORKSPACE OVERVIEW</div><h1>Business overview</h1><p>Track your clients, projects and payments in one place.</p></div><div className="heading-actions"><button className="button primary" onClick={()=>setEditor({type:"clients"})}><Icon name="plus" size={18}/> Add client</button></div></div>
+          {!rows.length && <div className="live-welcome"><h2>Welcome to ClientFlow</h2><p>Add a client to begin your first project. Records are saved on this computer.</p></div>}
+          <div className="metric-grid">{metrics.map(([icon,title,value,color])=><div className="metric-card" key={title}><span className={"metric-icon "+color}><Icon name={String(icon)}/></span><span className="metric-label">{title}</span><strong>{value}</strong></div>)}</div>
+          <div className="dashboard-grid">{chart()}<section className="panel"><div className="panel-heading"><h2>Upcoming tasks</h2><Link href={href("tasks")} className="small-link">View all</Link></div>
+            {byType("tasks").filter(r=>r.status!=="Completed").sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5).map(r=><label className="task-row" key={r.id}><input type="checkbox" disabled={busy} onChange={()=>void change("PATCH","tasks",r.id,{status:"Completed"})}/><span><strong>{r.name}</strong><small>{r.date || "No due date"}</small></span></label>)}
+            {!byType("tasks").filter(r=>r.status!=="Completed").length && <p className="empty">No open tasks.</p>}
+          </section></div>
+          <section className="panel live-section"><div className="panel-heading"><h2>Recent projects</h2><Link href={href("projects")} className="small-link">View projects →</Link></div>{table(byType("projects").slice(-5).reverse(),"projects")}</section>
+          <section className="panel live-section"><div className="panel-heading"><h2>Recent payments</h2><Link href={href("payments")} className="small-link">View payments →</Link></div>{table(byType("payments").slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5))}</section>
+          <section className="panel live-section"><div className="panel-heading"><h2>Recent activity</h2></div>
+            {db.activities?.length ? <div>{db.activities.slice(-8).reverse().map(a=><div className="task-row" key={a.id}><span><strong>{a.action} {singular[a.type] || a.type} · {a.name}</strong><small>{new Date(a.at).toLocaleString()}</small></span></div>)}</div> : <p className="empty">Activity will appear as records change.</p>}
+          </section>
+        </> : editable.includes(section) ? <>
+          <div className="page-heading"><div><div className="eyebrow plain">WORKSPACE</div><h1>{label}</h1><p>{descriptions[section]}</p></div><button className="button primary" onClick={()=>setEditor({type:section})}><Icon name="plus" size={18}/> Add {singular[section]}</button></div>
+          <section className="panel"><div className="panel-heading live-toolbar"><h2>{label}</h2><input className="live-search" aria-label="Search records" placeholder="Search records…" value={query} onChange={e=>setQuery(e.target.value)}/>{section==="tasks" && <select className="live-search" aria-label="Filter tasks by status" value={taskFilter} onChange={e=>setTaskFilter(e.target.value)}>{["All","To do","In progress","Completed","Overdue"].map(s=><option key={s}>{s}</option>)}</select>}</div>{table(visible,query || (section==="tasks" && taskFilter!=="All") ? undefined : section)}</section>
+        </> : section==="reports" ? <BusinessReports records={rows}/>
+          : section==="calendar" ? <><div className="page-heading"><div><h1>Calendar</h1><p>Scheduled projects and tasks.</p></div><button className="button primary" onClick={()=>setEditor({type:"tasks"})}>Add task</button></div><section className="panel">{table(rows.filter(r=>["tasks","projects"].includes(r.type)&&r.date).sort((a,b)=>a.date.localeCompare(b.date)))}</section></>
+          : section==="activity" ? <><div className="page-heading"><div><div className="eyebrow plain">BUSINESS INSIGHTS</div><h1>Activity</h1><p>Recent changes recorded in this workspace.</p></div></div><section className="panel activity-list">{db.activities?.length?db.activities.slice().reverse().map(a=><div className="activity-entry" key={a.id}><span className="activity-icon"><Icon name="clock"/></span><div><strong>{a.action} {singular[a.type] || a.type} · {a.name}</strong><small>{formatLocalDate(a.at,preferences)}</small></div></div>):<div className="live-empty"><h3>No activity yet</h3><p>Changes to business records will appear here.</p></div>}</section></>
+          : section==="settings" ? <><div className="page-heading"><div><div className="eyebrow plain">WORKSPACE</div><h1>Business settings</h1><p>Manage your local business profile and invoice defaults.</p></div></div><BusinessSettingsForm settings={settings} onSave={savePreferences} onExport={exportData}/></>
+          : section==="subscription" ? <PlanComparison settings={settings} onSave={savePreferences}/>
+          : <section className="panel placeholder-panel"><h2>{label} is planned</h2><p>This module is part of a future development phase.</p></section>}
+      </div>
+    </main>
+    {editor && !loading && <RecordEditor type={editor.type} record={editor.record} rows={rows} busy={busy} error={error} defaultTaxRateBps={settings.defaultTaxRateBps} onClose={()=>closeEditor()} onSave={async record=>{const ok=await change(editor.record?"PATCH":"POST",editor.type,editor.record?.id || "",record);if(ok){closeEditor(true);setNotice("Record saved.");}}}/>}
+    {profile && <div className="modal-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setProfile(null);}}>
+      <section className="modal live-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+        <div className="panel-heading"><h2 id="profile-title">{profile.name}</h2><button className="icon-button" aria-label="Close profile" onClick={()=>setProfile(null)}><Icon name="close"/></button></div>
+        {profile.type==="clients" ? <><p>{[profile.email,profile.phone,profile.detail].filter(Boolean).join(" · ") || "No contact details yet."}</p>{profile.notes && <p>{profile.notes}</p>}</> : <><p>Client: {find(profile.clientId)?.name || "—"}</p><p>Progress: {profile.progress || 0}% · {profile.status}</p><p>{profile.detail}</p></>}
+        {(()=>{
+          const projects=profile.type==="clients" ? byType("projects").filter(r=>r.clientId===profile.id) : [profile];
+          const invoices=byType("invoices").filter(r=>profile.type==="clients" ? r.clientId===profile.id : r.projectId===profile.id);
+          const payments=byType("payments").filter(r=>invoices.some(i=>i.id===r.invoiceId));
+          const tasks=byType("tasks").filter(r=>projects.some(p=>p.id===r.projectId));
+          const activity=(db.activities || []).filter(a=>profile.type==="clients" ? a.clientId===profile.id || a.recordId===profile.id : a.projectId===profile.id).slice(-10).reverse();
+          return <div className="live-section">{[["Projects",projects],["Invoices",invoices],["Payments",payments],["Tasks",tasks]].map(([heading,list])=><div key={String(heading)} className="live-section"><h3>{String(heading)}</h3>{(list as RecordType[]).length ? <ul>{(list as RecordType[]).map(r=><li key={r.id}>{r.name}{r.type==="invoices" ? " · "+status(r)+" · "+money(balance(r))+" due" : r.type==="payments" ? " · "+money(r.amount) : ""}</li>)}</ul> : <p className="live-subtitle">No linked records.</p>}</div>)}
+            <div className="live-section"><h3>Recent activity</h3>{activity.length ? <ul>{activity.map(a=><li key={a.id}>{a.action} {a.name} · {new Date(a.at).toLocaleString()}</li>)}</ul> : <p className="live-subtitle">No activity recorded yet.</p>}</div>
+          </div>;
+        })()}
+        <div className="modal-actions"><button className="button secondary" onClick={()=>setProfile(null)}>Close</button><button className="button primary" onClick={()=>{setEditor({type:profile.type,record:profile});setProfile(null);}}>Edit profile</button></div>
+      </section>
+    </div>}
+    {printing && <div className="print-invoice">
+      {settings.logo && <img className="invoice-logo" src={settings.logo} alt="Business logo"/>}
+      <h1>{settings.name} · Invoice</h1>
+      <p>{[settings.email,settings.phone,settings.address].filter(Boolean).join(" · ")}</p>
+      <h2>{printing.name}</h2><p>Client: {find(printing.clientId)?.name || "—"}</p><p>Due: {printing.date}</p>
+      <table><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody>
+        {(printing.items?.length ? printing.items : [{description:printing.detail || "Services",amount:printing.subtotal ?? printing.amount}]).map((item,i)=><tr key={i}><td>{item.description}</td><td>{money(item.amount)}</td></tr>)}
+      </tbody></table>
+      <p>Subtotal: {money(printing.subtotal ?? printing.amount)}</p>
+      {!!printing.taxAmount && <p>Tax ({(printing.taxRateBps || 0)/100}%): {money(printing.taxAmount)}</p>}
+      <p>Total: {money(printing.amount)}</p><p>Paid: {money(paid(printing.id))}</p><p>Balance: {money(balance(printing))}</p>
+    </div>}
+  </div>;
+}
