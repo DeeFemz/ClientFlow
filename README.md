@@ -32,4 +32,8 @@ Use `npm start` after a production build. The alternative dependency-free local 
 - `data/workspace.json` is the local data file. Settings can export a copy.
 - `tests` contains business workflow tests.
 
+## Collaboration planning
+
+See [Team collaboration plan](docs/team-collaboration-plan.md) for the proposed architecture, domain model, integration phases and current prerequisites.
+
 Amounts are stored in kobo and displayed in naira. The current edition uses one local workspace. Online accounts, separate business workspaces, hosted storage and subscription billing remain future milestones. The local file store requires a persistent writable filesystem.
