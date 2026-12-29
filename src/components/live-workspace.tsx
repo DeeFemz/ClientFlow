@@ -7,6 +7,7 @@ import { WorkspaceSidebar, WorkspaceTopbar } from "./workspace-chrome";
 import { Icon } from "./icons";
 import { navigation } from "@/lib/navigation";
 import { BusinessReports } from "./business-reports";
+import { PaymentTrend } from "./payment-trend";
 import { BusinessSettingsForm, settingsApi } from "./business-settings-form";
 import { PlanComparison } from "./plan-comparison";
 import { defaultBusinessSettings, type BusinessSettings } from "@/lib/business-settings";
@@ -195,10 +196,14 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
       const prefix=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
       return {label:d.toLocaleString("en",{month:"short"}),amount:byType("payments").filter(p=>p.date.startsWith(prefix)).reduce((a,p)=>a+p.amount,0)};
     });
-    const max=Math.max(1,...months.map(m=>m.amount));
-    return <section className="panel"><div className="panel-heading"><div><h2>Payment overview</h2><p>Receipts over the last six months</p></div><span className="chart-period">6 months</span></div><div className="live-chart" aria-label="Monthly recorded payments">{months.map(m=><div key={m.label} className="live-bar-col" title={m.label+" · "+money(m.amount)}><small>{m.amount ? money(m.amount) : ""}</small><div className="live-bar" style={{height:Math.round(m.amount/max*130)}}/><small>{m.label}</small></div>)}</div>{!revenue&&<p className="chart-caption">Recorded payments will appear here.</p>}</section>;
+    return <section className="panel"><div className="panel-heading"><div><h2>Payment overview</h2><p>Receipts over the last six months</p></div><span className="chart-period">6 months</span></div><PaymentTrend months={months}/>{!revenue&&<p className="chart-caption">Recorded payments will appear here.</p>}</section>;
   }
-  const metrics=[["wallet","Payments received",money(revenue),"purple"],["users","Total clients",byType("clients").length,"mint"],["folder","Active projects",byType("projects").filter(r=>!["Completed","Cancelled"].includes(r.status)).length,"peach"],["receipt","Outstanding",money(outstanding),"blue"]];
+  const metrics=[
+    {icon:"wallet",title:"Payments received",value:money(revenue),color:"purple",detail:"Recorded receipts"},
+    {icon:"users",title:"Total clients",value:byType("clients").length,color:"mint",detail:"Client directory"},
+    {icon:"folder",title:"Active projects",value:byType("projects").filter(r=>!["Completed","Cancelled"].includes(r.status)).length,color:"peach",detail:"In progress or planned"},
+    {icon:"receipt",title:"Outstanding",value:money(outstanding),color:"blue",detail:"Unpaid invoice balances"}
+  ];
   return <div className="workspace">
     <WorkspaceSidebar section={section} open={menu} close={()=>setMenu(false)} name={settings.name} logo={settings.logo}/>
     <main className="workspace-main"><WorkspaceTopbar label={label} section={section} records={rows} activities={db.activities || []} onMenu={()=>setMenu(true)} onRefresh={()=>void refresh()} refreshing={refreshing}/>
@@ -208,10 +213,17 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
         {loading ? <div className="workspace-skeleton" role="status" aria-label="Loading workspace"><div/><div/><div/></div> : section==="dashboard" ? <>
           <div className="page-heading dashboard-heading"><div><div className="eyebrow plain">WORKSPACE OVERVIEW</div><h1>Business overview</h1><p>Track your clients, projects and payments in one place.</p></div><div className="heading-actions"><button className="button primary" onClick={()=>setEditor({type:"clients"})}><Icon name="plus" size={18}/> Add client</button></div></div>
           {!rows.length && <div className="live-welcome"><h2>Welcome to ClientFlow</h2><p>Add a client to begin your first project. Records are saved on this computer.</p></div>}
-          <div className="metric-grid">{metrics.map(([icon,title,value,color])=><div className="metric-card" key={title}><span className={"metric-icon "+color}><Icon name={String(icon)}/></span><span className="metric-label">{title}</span><strong>{value}</strong></div>)}</div>
+          <div className="metric-grid">{metrics.map(metric=><div className="metric-card" key={metric.title}>
+            <div className="metric-card-top"><span className={"metric-icon "+metric.color}><Icon name={metric.icon}/></span><span className="metric-detail">{metric.detail}</span></div>
+            <span className="metric-label">{metric.title}</span><strong>{metric.value}</strong>
+          </div>)}</div>
           <div className="dashboard-grid">{chart()}<section className="panel"><div className="panel-heading"><h2>Upcoming tasks</h2><Link href={href("tasks")} className="small-link">View all</Link></div>
             {byType("tasks").filter(r=>r.status!=="Completed").sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5).map(r=><label className="task-row" key={r.id}><input type="checkbox" disabled={busy} onChange={()=>void change("PATCH","tasks",r.id,{status:"Completed"})}/><span><strong>{r.name}</strong><small>{r.date || "No due date"}</small></span></label>)}
-            {!byType("tasks").filter(r=>r.status!=="Completed").length && <p className="empty">No open tasks.</p>}
+            {!byType("tasks").filter(r=>r.status!=="Completed").length && <div className="dashboard-empty-tasks">
+              <span className="empty-task-icon"><Icon name="check" size={22}/></span>
+              <strong>No open tasks</strong><p>Upcoming work will appear here.</p>
+              <button className="small-link" onClick={()=>setEditor({type:"tasks"})}><Icon name="plus" size={15}/> Add a task</button>
+            </div>}
           </section></div>
           <section className="panel live-section"><div className="panel-heading"><h2>Recent projects</h2><Link href={href("projects")} className="small-link">View projects →</Link></div>{table(byType("projects").slice(-5).reverse(),"projects")}</section>
           <section className="panel live-section"><div className="panel-heading"><h2>Recent payments</h2><Link href={href("payments")} className="small-link">View payments →</Link></div>{table(byType("payments").slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5))}</section>

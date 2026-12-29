@@ -1,6 +1,39 @@
 import Link from "next/link";
 import { Brand, Icon } from "@/components/icons";
-import { RevenueChart } from "@/components/chart";
+
+const features = [
+  { icon: "users", title: "Client relationships", text: "Keep contacts, notes and connected work in one place.", href: "/workspace/clients" },
+  { icon: "folder", title: "Project delivery", text: "Track deadlines, priorities and progress across projects.", href: "/workspace/projects" },
+  { icon: "receipt", title: "Billing and payments", text: "Prepare invoices and see which balances remain open.", href: "/workspace/invoices" },
+];
+
+function WorkspacePreview() {
+  return <div className="hero-stage" aria-label="Illustration of a ClientFlow workspace">
+    <div className="stage-grid" aria-hidden="true"/>
+    <div className="stage-caption"><span/> WORKSPACE PREVIEW</div>
+    <div className="stage-window">
+      <div className="stage-window-bar"><span className="stage-dots"><i/><i/><i/></span><span>ClientFlow / Overview</span><Icon name="grid" size={15}/></div>
+      <div className="stage-content">
+        <div className="stage-title"><div><small>WORKSPACE</small><h2>Business overview</h2></div><span className="stage-avatar">CF</span></div>
+        <div className="stage-metrics">
+          <div><small>Payments received</small><strong>₦850,000</strong></div>
+          <div><small>Active projects</small><strong>12</strong></div>
+        </div>
+        <div className="stage-chart">
+          <div><strong>Payment overview</strong><small>Last 6 months</small></div>
+          <svg viewBox="0 0 420 125" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="preview-fill" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#5279ff" stopOpacity=".32"/><stop offset="1" stopColor="#5279ff" stopOpacity="0"/></linearGradient></defs>
+            <path d="M0 18H420M0 49H420M0 80H420M0 111H420" stroke="#e0e6f2" strokeDasharray="3 4"/>
+            <path d="M0 100 C30 99 38 73 65 77 S103 89 129 65 S167 73 195 57 S226 35 258 43 S292 56 322 31 S375 29 420 8 V125 H0Z" fill="url(#preview-fill)"/>
+            <path d="M0 100 C30 99 38 73 65 77 S103 89 129 65 S167 73 195 57 S226 35 258 43 S292 56 322 31 S375 29 420 8" fill="none" stroke="#3459e8" strokeWidth="3" strokeLinecap="round"/>
+          </svg>
+          <div className="stage-months"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span></div>
+        </div>
+      </div>
+    </div>
+    <div className="stage-float"><span><Icon name="check" size={21}/></span><div><strong>Payment recorded</strong><small>Invoice CF-1042</small></div></div>
+  </div>;
+}
 
 export default function Home() {
   return <main className="marketing">
@@ -12,36 +45,24 @@ export default function Home() {
     <section className="hero">
       <div className="hero-inner">
         <div className="hero-copy">
-          <div className="eyebrow"><Icon name="spark" size={15}/> YOUR BUSINESS WORKSPACE</div>
-          <h1>Every client. Every project. <span>One flow.</span></h1>
-          <p>Bring your clients, projects and payments together. ClientFlow helps creative businesses stay organised from the first enquiry to the final invoice.</p>
+          <div className="eyebrow"><span className="eyebrow-dot"/> BUSINESS WORKSPACE</div>
+          <h1>Your business,<br/>in <span>clear view.</span></h1>
+          <p>Manage clients, projects and payments in one focused workspace built for growing businesses.</p>
           <div className="hero-actions"><Link className="button primary large" href="/register">Get started free <Icon name="arrow" size={19}/></Link><Link className="button secondary large" href="/dashboard">Explore dashboard</Link></div>
-          <div className="hero-note"><span className="note-dot"/> Built for freelancers and creative teams</div>
+          <div className="hero-note"><Icon name="grid" size={16}/> One workspace for your everyday operations</div>
         </div>
-        <div className="preview-wrap" aria-label="ClientFlow dashboard preview">
-          <div className="preview-window">
-            <div className="preview-top"><span className="window-dots"><i/><i/><i/></span><span>Workspace overview</span><Icon name="grid" size={15}/></div>
-            <div className="preview-body">
-              <div className="preview-heading"><div><small>WORKSPACE</small><h2>Business overview</h2></div><span className="mini-avatar">AM</span></div>
-              <div className="preview-stats"><div><span className="mini-icon"><Icon name="wallet" size={17}/></span><small>Revenue</small><strong>₦850,000</strong></div><div><span className="mini-icon mint"><Icon name="users" size={17}/></span><small>Clients</small><strong>48</strong></div><div><span className="mini-icon peach"><Icon name="folder" size={17}/></span><small>Projects</small><strong>12</strong></div></div>
-              <div className="preview-chart"><div className="section-heading"><strong>Revenue overview</strong><span className="tiny-pill">6 months</span></div><RevenueChart compact/></div>
-            </div>
-          </div>
-          <div className="floating-card"><span className="float-icon"><Icon name="check" size={21}/></span><div><strong>Payment recorded</strong><small>Invoice #CF-1042 · ₦75,000</small></div></div>
-        </div>
+        <WorkspacePreview/>
       </div>
     </section>
     <section id="features" className="features-section">
-      <div className="section-intro"><div className="eyebrow plain">THE CLIENTFLOW WORKSPACE</div><h2>Less admin. More room to create.</h2><p>Keep the moving parts of your client work connected.</p></div>
-      <div className="feature-grid">
-        {[
-          ["users","Client management","Keep client details and project history in one easy-to-find place."],
-          ["folder","Project tracking","Organise deadlines and tasks from booking through delivery."],
-          ["receipt","Invoices & payments","Create a clear picture of what has been billed and what remains due."]
-        ].map(([icon,title,description]) => <article className="feature-card" key={title}><span className="feature-icon"><Icon name={icon} size={24}/></span><h3>{title}</h3><p>{description}</p></article>)}
-      </div>
+      <div className="section-intro"><div className="eyebrow plain">CORE FEATURES</div><h2>Everything connected.</h2><p>Move from the first conversation to the final payment.</p></div>
+      <div className="feature-grid">{features.map((feature, index) => <article className="feature-card" key={feature.title}>
+        <div className="feature-card-top"><span className="feature-icon"><Icon name={feature.icon} size={24}/></span><span className="feature-number">0{index + 1}</span></div>
+        <h3>{feature.title}</h3><p>{feature.text}</p>
+        <Link className="feature-link" href={feature.href}>Explore <Icon name="arrow" size={16}/></Link>
+      </article>)}</div>
     </section>
-    <section className="how-section" id="how-it-works"><div><div className="eyebrow plain">HOW IT WORKS</div><h2>From enquiry to paid invoice.</h2><p>Add a client, create a project and track the payments that follow.</p></div><Link className="button primary" href="/dashboard">View demo workspace <Icon name="arrow" size={18}/></Link></section>
-    <footer className="site-footer shared-footer"><Brand/><span>© {new Date().getFullYear()} ClientFlow · v0.1.0</span><nav aria-label="Information"><Link href="/terms">Terms and conditions</Link><Link href="/privacy">Privacy policy</Link><Link href="/help">Help and support</Link></nav></footer>
+    <section className="how-section" id="how-it-works"><div><div className="eyebrow plain">HOW IT WORKS</div><h2>From enquiry to paid invoice.</h2><p>Add a client, create a project and track the payments that follow.</p></div><Link className="button primary" href="/dashboard">View workspace <Icon name="arrow" size={18}/></Link></section>
+    <footer className="site-footer shared-footer"><Brand/><span>© {new Date().getFullYear()} ClientFlow</span><nav aria-label="Information"><Link href="/terms">Terms and conditions</Link><Link href="/privacy">Privacy policy</Link><Link href="/help">Help and support</Link></nav></footer>
   </main>;
 }

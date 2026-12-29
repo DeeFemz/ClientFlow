@@ -31,6 +31,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==="/app.css") return send(res,200,"text/css; charset=utf-8",fs.readFileSync(cssPath,"utf8").replace('@import "tailwindcss";',"")+ "\n"+fs.readFileSync(path.join(publicDir,"live.css"),"utf8"));
   if(url.pathname==="/live.js") return send(res,200,"text/javascript; charset=utf-8",fs.readFileSync(path.join(publicDir,"live.js")));
   if(url.pathname==="/live.css") return send(res,200,"text/css; charset=utf-8",fs.readFileSync(path.join(publicDir,"live.css")));
+  if(url.pathname==="/premium.css") return send(res,200,"text/css; charset=utf-8",fs.readFileSync(path.join(__dirname,"src/app/premium.css")));
   if(url.pathname==="/" || url.pathname==="/dashboard" || url.pathname==="/live.html" || url.pathname.startsWith("/workspace/"))
     return send(res,200,"text/html; charset=utf-8",fs.readFileSync(path.join(publicDir,"live.html")));
   send(res,404,"text/plain","Page not found");

@@ -6,6 +6,7 @@ import "./business.css";
 import "./theme.css";
 import "./account.css";
 import "./phase-three.css";
+import "./premium.css";
 import { ThemeProvider } from "@/components/theme";
 
 export const metadata: Metadata = {
