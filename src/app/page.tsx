@@ -22,10 +22,10 @@ function WorkspacePreview() {
         <div className="stage-chart">
           <div><strong>Payment overview</strong><small>Last 6 months</small></div>
           <svg viewBox="0 0 420 125" preserveAspectRatio="none" aria-hidden="true">
-            <defs><linearGradient id="preview-fill" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#5279ff" stopOpacity=".32"/><stop offset="1" stopColor="#5279ff" stopOpacity="0"/></linearGradient></defs>
+            <defs><linearGradient id="preview-fill" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#68a779" stopOpacity=".38"/><stop offset="1" stopColor="#68a779" stopOpacity="0"/></linearGradient></defs>
             <path d="M0 18H420M0 49H420M0 80H420M0 111H420" stroke="#e0e6f2" strokeDasharray="3 4"/>
             <path d="M0 100 C30 99 38 73 65 77 S103 89 129 65 S167 73 195 57 S226 35 258 43 S292 56 322 31 S375 29 420 8 V125 H0Z" fill="url(#preview-fill)"/>
-            <path d="M0 100 C30 99 38 73 65 77 S103 89 129 65 S167 73 195 57 S226 35 258 43 S292 56 322 31 S375 29 420 8" fill="none" stroke="#3459e8" strokeWidth="3" strokeLinecap="round"/>
+            <path d="M0 100 C30 99 38 73 65 77 S103 89 129 65 S167 73 195 57 S226 35 258 43 S292 56 322 31 S375 29 420 8" fill="none" stroke="#176b50" strokeWidth="3" strokeLinecap="round"/>
           </svg>
           <div className="stage-months"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span></div>
         </div>
@@ -45,11 +45,11 @@ export default function Home() {
     <section className="hero">
       <div className="hero-inner">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="eyebrow-dot"/> BUSINESS WORKSPACE</div>
+          <div className="eyebrow"><span className="eyebrow-dot"/> CLIENTFLOW WORKSPACE</div>
           <h1>Your business,<br/>in <span>clear view.</span></h1>
           <p>Manage clients, projects and payments in one focused workspace built for growing businesses.</p>
           <div className="hero-actions"><Link className="button primary large" href="/register">Get started free <Icon name="arrow" size={19}/></Link><Link className="button secondary large" href="/dashboard">Explore dashboard</Link></div>
-          <div className="hero-note"><Icon name="grid" size={16}/> One workspace for your everyday operations</div>
+          <div className="hero-note"><Icon name="grid" size={16}/> Clients <span aria-hidden="true">·</span> Projects <span aria-hidden="true">·</span> Finance</div>
         </div>
         <WorkspacePreview/>
       </div>

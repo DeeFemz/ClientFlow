@@ -9,7 +9,11 @@ const monthNames=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","N
 export function BusinessReports({records}:{records:Records}) {
   const current=new Date().getFullYear();
   const [year,setYear]=useState(current);
-  const years=Array.from(new Set([current,...records.map(r=>Number(r.date.slice(0,4))).filter(y=>Number.isInteger(y) && y>=1900 && y<=9999)])).sort((a,b)=>b-a);
+  const years=Array.from(new Set([current,...records.flatMap(r=>{
+    const match=typeof r.date==="string" ? /^(\d{4})-\d{2}-\d{2}(?:$|T)/.exec(r.date) : null;
+    const year=match ? Number(match[1]) : NaN;
+    return Number.isInteger(year) && year>=1900 && year<=9999 ? [year] : [];
+  })])).sort((a,b)=>b-a);
   const report=useMemo(()=>reporting.summarize(records,year),[records,year]);
   function exportReport() {
     const rows:(string|number)[][]=[
