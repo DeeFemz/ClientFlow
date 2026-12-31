@@ -3,7 +3,7 @@ import {createContext,useContext,useEffect,useState,type ReactNode} from "react"
 
 type Theme = "light"|"dark"|"system";
 const ThemeContext=createContext<{theme:Theme;setTheme:(v:Theme)=>void}>({theme:"system",setTheme:()=>{}});
-const valid=(v:string|null):Theme=>v==="light"||v==="dark"?v:"system";
+const valid=(v:string|null):Theme=>v==="light"||v==="dark"||v==="system"?v:"dark";
 export const themeBootstrap="try{var t=localStorage.getItem('clientflow-theme')||'system';var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light'}catch(e){}";
 function apply(theme:Theme) {
   const dark=theme==="dark"||(theme==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -11,7 +11,7 @@ function apply(theme:Theme) {
   document.documentElement.style.colorScheme=dark?"dark":"light";
 }
 export function ThemeProvider({children}:{children:ReactNode}) {
-  const [theme,update]=useState<Theme>("system");
+  const [theme,update]=useState<Theme>("dark");
   useEffect(()=>{
     const sync=()=>{const t=valid(localStorage.getItem("clientflow-theme"));update(t);apply(t);};
     const media=window.matchMedia("(prefers-color-scheme: dark)");

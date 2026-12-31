@@ -32,5 +32,5 @@ export function Icon({name, size = 20, ...props}: SVGProps<SVGSVGElement> & {nam
 }
 
 export function Brand() {
-  return <span className="brand"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 20 16 7l9 13H7Z" stroke="#fff" strokeWidth="2.8" strokeLinejoin="round"/><path d="m11 24 5-8 5 8" stroke="#bde9a8" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span><span>ClientFlow<span className="brand-dot">.</span></span></span>;
+  return <span className="brand"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M8 10h11l-4 5H8v-5Zm0 8h7l-4 5H8v-5Zm14-9h3v14h-6l6-8h-8" stroke="#20180b" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round"/></svg></span><span>ClientFlow<span className="brand-dot">.</span></span></span>;
 }

@@ -9,7 +9,10 @@ const features = [
 
 function WorkspacePreview() {
   return <div className="hero-stage" aria-label="Illustration of a ClientFlow workspace">
-    <div className="stage-grid" aria-hidden="true"/>
+    <svg className="stage-architecture" viewBox="0 0 520 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      {Array.from({length:14},(_,i)=><ellipse key={i} cx="267" cy="222" rx={42+i*18} ry={65+i*17} transform="rotate(-28 267 222)" fill="none" stroke="currentColor" strokeWidth="1"/>)}
+      <path d="M0 410 520 84M0 442 520 116M0 474 520 148" fill="none" stroke="currentColor" strokeWidth="1"/>
+    </svg>
     <div className="stage-caption"><span/> WORKSPACE PREVIEW</div>
     <div className="stage-window">
       <div className="stage-window-bar"><span className="stage-dots"><i/><i/><i/></span><span>ClientFlow / Overview</span><Icon name="grid" size={15}/></div>
@@ -22,10 +25,10 @@ function WorkspacePreview() {
         <div className="stage-chart">
           <div><strong>Payment overview</strong><small>Last 6 months</small></div>
           <svg viewBox="0 0 420 125" preserveAspectRatio="none" aria-hidden="true">
-            <defs><linearGradient id="preview-fill" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#68a779" stopOpacity=".38"/><stop offset="1" stopColor="#68a779" stopOpacity="0"/></linearGradient></defs>
+            <defs><linearGradient id="preview-fill" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#d7ad55" stopOpacity=".38"/><stop offset="1" stopColor="#d7ad55" stopOpacity="0"/></linearGradient></defs>
             <path d="M0 18H420M0 49H420M0 80H420M0 111H420" stroke="#e0e6f2" strokeDasharray="3 4"/>
             <path d="M0 100 C30 99 38 73 65 77 S103 89 129 65 S167 73 195 57 S226 35 258 43 S292 56 322 31 S375 29 420 8 V125 H0Z" fill="url(#preview-fill)"/>
-            <path d="M0 100 C30 99 38 73 65 77 S103 89 129 65 S167 73 195 57 S226 35 258 43 S292 56 322 31 S375 29 420 8" fill="none" stroke="#176b50" strokeWidth="3" strokeLinecap="round"/>
+            <path d="M0 100 C30 99 38 73 65 77 S103 89 129 65 S167 73 195 57 S226 35 258 43 S292 56 322 31 S375 29 420 8" fill="none" stroke="#d7ad55" strokeWidth="3" strokeLinecap="round"/>
           </svg>
           <div className="stage-months"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span></div>
         </div>
@@ -45,8 +48,8 @@ export default function Home() {
     <section className="hero">
       <div className="hero-inner">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="eyebrow-dot"/> CLIENTFLOW WORKSPACE</div>
-          <h1>Your business,<br/>in <span>clear view.</span></h1>
+          <div className="eyebrow"><span className="eyebrow-dot"/> CLIENTFLOW · BUSINESS WORKSPACE</div>
+          <h1>Every client.<br/>Every project.<br/><span>In your control.</span></h1>
           <p>Manage clients, projects and payments in one focused workspace built for growing businesses.</p>
           <div className="hero-actions"><Link className="button primary large" href="/register">Get started free <Icon name="arrow" size={19}/></Link><Link className="button secondary large" href="/dashboard">Explore dashboard</Link></div>
           <div className="hero-note"><Icon name="grid" size={16}/> Clients <span aria-hidden="true">·</span> Projects <span aria-hidden="true">·</span> Finance</div>
