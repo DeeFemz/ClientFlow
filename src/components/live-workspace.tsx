@@ -14,11 +14,13 @@ import { defaultBusinessSettings, type BusinessSettings } from "@/lib/business-s
 import {defaultPreferences,readPreferences,formatLocalDate} from "@/lib/local-preferences";
 import {useDialogFocus} from "./dialog-focus";
 import {TaskWorkspace} from "./task-workspace";
+import { createWorkspace, discoverWorkspaces, selectWorkspace, workspaceFetch, type WorkspaceOption } from "@/lib/workspace-client";
+import dashboardCalculations from "@/lib/dashboard-calculations.cjs";
 
 type Item = {description:string; amount:number};
 type RecordType = {id:string; type:string; name:string; detail:string; amount:number; date:string;startDate?:string; clientId:string; projectId:string; invoiceId:string; status:string; items:Item[]; priority?:string; subtotal?:number; taxAmount?:number; taxRateBps?:number; email?:string; phone?:string; notes?:string; progress?:number; assignee?:string; paymentReference?:string; createdAt?:string;estimatedMinutes?:number;actualMinutes?:number;archived?:boolean;parentTaskId?:string;checklist?:{id:string;text:string;done:boolean}[];comments?:{id:string;text:string;at:string}[]};
 type Activity = {id:string;action:string;type:string;recordId:string;name:string;clientId:string;projectId:string;at:string};
-type Database = {version:number; records:RecordType[];activities?:Activity[]};
+type Database = {version:number; records:RecordType[];activities?:Activity[];taskStatuses?:string[];invoiceSequence?:number};
 const editable = ["clients","projects","tasks","invoices","quotations","payments","expenses"];
 const singular:Record<string,string> = {clients:"client",projects:"project",tasks:"task",invoices:"invoice",quotations:"quotation",payments:"payment",expenses:"expense"};
 const descriptions:Record<string,string> = {
@@ -35,8 +37,8 @@ const today = () => {
   const d=new Date();
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 };
-async function api(method="GET",body?:unknown):Promise<Database> {
-  const response=await fetch("/api/records",{method,cache:"no-store",headers:{"Content-Type":"application/json"},...(body ? {body:JSON.stringify(body)} : {})});
+async function api(method="GET",body?:unknown,workspaceId?:string):Promise<Database> {
+  const response=await workspaceFetch("/api/records",{method,cache:"no-store",headers:{"Content-Type":"application/json"},...(body ? {body:JSON.stringify(body)} : {})},workspaceId);
   const data=await response.json();
   if (!response.ok) throw new Error(data.error || "Unable to save records.");
   return data;
@@ -134,24 +136,56 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
   const [notice,setNotice]=useState(saved?"Record saved.":"");
   const [preferences,setPreferences]=useState(defaultPreferences);
   const [taskStatuses,setTaskStatuses]=useState(["To do","In progress","Blocked","Completed"]);
+  const [workspaces,setWorkspaces]=useState<WorkspaceOption[]>([]);
+  const [workspaceId,setWorkspaceId]=useState("");
+  const [hosted,setHosted]=useState(false);
   useEffect(()=>{
     const sync=()=>setPreferences(readPreferences());
     sync();window.addEventListener("storage",sync);window.addEventListener("clientflow-preferences",sync);
     return ()=>{window.removeEventListener("storage",sync);window.removeEventListener("clientflow-preferences",sync);};
+  },[]);
+  const loadWorkspaceData=useCallback(async(requestedWorkspaceId?:string)=>{
+    const context=await discoverWorkspaces();
+    const selectedId=requestedWorkspaceId && context.workspaces.some(workspace=>workspace.id===requestedWorkspaceId)
+      ? requestedWorkspaceId
+      : context.selectedId;
+    setHosted(context.configured);
+    setWorkspaces(context.workspaces);
+    setWorkspaceId(selectedId);
+    if(context.configured&&!selectedId){
+      setDb({version:1,records:[],activities:[]});
+      setSettings(defaultBusinessSettings);
+      setTaskStatuses(["To do","In progress","Blocked","Completed"]);
+      setError("");
+      return;
+    }
+    const [records,preferences,statusResponse]=await Promise.all([
+      api("GET",undefined,selectedId),
+      settingsApi("GET",undefined,selectedId),
+      workspaceFetch("/api/task-statuses",{cache:"no-store"},selectedId).then(async response=>{
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.error||"Unable to load task statuses.");
+        return data;
+      })
+    ]);
+    setDb(records);
+    setSettings(preferences);
+    setTaskStatuses(statusResponse.statuses||["To do","In progress","Blocked","Completed"]);
+    setError("");
   },[]);
   const refreshLock=useRef(false);
   const openedRecord=useRef("");
   const refresh=useCallback(async()=>{
     if(refreshLock.current)return;
     refreshLock.current=true;setRefreshing(true);setNotice("");
-    try {const [records,preferences,statusResponse]=await Promise.all([api(),settingsApi(),fetch("/api/task-statuses",{cache:"no-store"}).then(r=>r.json())]);setDb(records);setSettings(preferences);setTaskStatuses(statusResponse.statuses||taskStatuses);setError("");setNotice("Workspace updated.");}
+    try {await loadWorkspaceData(workspaceId);setNotice("Workspace updated.");}
     catch(e){setError("Unable to refresh. "+message(e));}
     finally{refreshLock.current=false;setRefreshing(false);}
-  },[]);
+  },[loadWorkspaceData,workspaceId]);
   const reload=useCallback(async()=>{
     setLoading(true);
-    try {const [records,preferences,statusResponse]=await Promise.all([api(),settingsApi(),fetch("/api/task-statuses",{cache:"no-store"}).then(r=>r.json())]);setDb(records);setSettings(preferences);setTaskStatuses(statusResponse.statuses||["To do","In progress","Blocked","Completed"]);setError("");} catch(e){setError(message(e));} finally{setLoading(false);}
-  },[]);
+    try {await loadWorkspaceData(workspaceId);} catch(e){setError(message(e));} finally{setLoading(false);}
+  },[loadWorkspaceData,workspaceId]);
   useEffect(()=>{void reload();},[reload]);
   useEffect(()=>{
     if(!recordId||loading||openedRecord.current===recordId)return;
@@ -165,18 +199,19 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
   const paid=(id:string)=>byType("payments").filter(r=>r.invoiceId===id).reduce((a,r)=>a+r.amount,0);
   const balance=(r:RecordType)=>Math.max(0,r.amount-paid(r.id));
   const status=(r:RecordType)=>r.type!=="invoices" ? r.status : balance(r)===0 ? "Paid" : paid(r.id)>0 ? (r.date && r.date<today() ? "Partially paid · Overdue" : "Partially paid") : r.date && r.date<today() ? "Overdue" : "Unpaid";
-  const revenue=byType("payments").reduce((a,r)=>a+r.amount,0);
-  const outstanding=byType("invoices").reduce((a,r)=>a+balance(r),0);
+  const dashboard=useMemo(()=>dashboardCalculations.summarize(rows),[rows]);
+  const revenue=dashboard.revenue;
+  const outstanding=dashboard.outstanding;
   const label=navigation.find(n=>n.slug===section)?.label || "Dashboard";
   const href=(s:string)=>s==="dashboard" ? "/dashboard" : "/workspace/"+s;
   const visible=useMemo(()=>rows.filter(r=>r.type===section && (r.name+" "+r.detail+" "+(r.email || "")+" "+(r.phone || "")+" "+(r.assignee || "")).toLowerCase().includes(query.toLowerCase()) &&
     (section!=="tasks" || taskFilter==="All" || r.status===taskFilter || (taskFilter==="Overdue" && r.status!=="Completed" && !!r.date && r.date<today()))).slice().reverse(),[rows,section,query,taskFilter]);
   async function change(method:string,type:string,id:string,record?:unknown) {
     setBusy(true);setError("");
-    try {setDb(await api(method,{type,id,record}));return true;} catch(e){setError(message(e));return false;} finally{setBusy(false);}
+    try {setDb(await api(method,{type,id,record},workspaceId));return true;} catch(e){setError(message(e));return false;} finally{setBusy(false);}
   }
   async function saveTaskStatuses(statuses:string[]) {
-    const response=await fetch("/api/task-statuses",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({statuses})});
+    const response=await workspaceFetch("/api/task-statuses",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({statuses})},workspaceId);
     const data=await response.json();if(!response.ok)throw new Error(data.error||"Unable to save task statuses.");setTaskStatuses(data.statuses);
   }
   function closeEditor(didSave=false){setEditor(null);setError("");if(create)router.replace("/workspace/"+section+(didSave?"?saved=1":""),{scroll:false});}
@@ -188,7 +223,20 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
     const a=document.createElement("a");a.href=url;a.download="clientflow-workspace.json";a.click();URL.revokeObjectURL(url);
   }
   async function savePreferences(value:BusinessSettings) {
-    setSettings(await settingsApi("PATCH",value));
+    setSettings(await settingsApi("PATCH",value,workspaceId));
+  }
+  async function switchWorkspace(id:string) {
+    selectWorkspace(id);
+    setLoading(true);
+    try {await loadWorkspaceData(id);} catch(e) {setError(message(e));} finally {setLoading(false);}
+  }
+  async function startWorkspace() {
+    setBusy(true);
+    try {
+      const workspace=await createWorkspace(settings.name||"My business");
+      await loadWorkspaceData(workspace.id);
+    } catch(e) {setError(message(e));}
+    finally {setBusy(false);}
   }
   function table(list:RecordType[],emptyType?:string) {
     if(!list.length) return <div className="live-empty"><h3>{emptyType ? "No "+emptyType+" yet" : "No records to show"}</h3><p>{emptyType ? "Add your first record to get started." : "New records will appear here."}</p>{emptyType && editable.includes(emptyType) && <button className="button primary" onClick={()=>setEditor({type:emptyType})}>Add {singular[emptyType]}</button>}</div>;
@@ -208,19 +256,20 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
   }
   const metrics=[
     {icon:"wallet",title:"Payments received",value:money(revenue),color:"purple",detail:"Recorded receipts"},
-    {icon:"users",title:"Total clients",value:byType("clients").length,color:"mint",detail:"Client directory"},
-    {icon:"folder",title:"Active projects",value:byType("projects").filter(r=>!["Completed","Cancelled"].includes(r.status)).length,color:"peach",detail:"In progress or planned"},
+    {icon:"users",title:"Total clients",value:dashboard.clients,color:"mint",detail:"Client directory"},
+    {icon:"folder",title:"Active projects",value:dashboard.activeProjects,color:"peach",detail:"In progress or planned"},
     {icon:"receipt",title:"Outstanding",value:money(outstanding),color:"blue",detail:"Unpaid invoice balances"}
   ];
   return <div className="workspace">
-    <WorkspaceSidebar section={section} open={menu} close={()=>setMenu(false)} name={settings.name} logo={settings.logo}/>
+    <WorkspaceSidebar section={section} open={menu} close={()=>setMenu(false)} name={settings.name} logo={settings.logo} workspaces={workspaces} workspaceId={workspaceId} onWorkspaceChange={id=>void switchWorkspace(id)}/>
     <main className="workspace-main"><WorkspaceTopbar label={label} section={section} records={rows} activities={db.activities || []} onMenu={()=>setMenu(true)} onRefresh={()=>void refresh()} refreshing={refreshing}/>
       <div className="workspace-content live-content">
         {notice && <div className="workspace-notice" role="status">{notice}</div>}
         {error && <div className="live-error" role="alert">{error} <button className="row-action" onClick={()=>void reload()}>Reload</button></div>}
         {loading ? <div className="workspace-skeleton" role="status" aria-label="Loading workspace"><div/><div/><div/></div> : section==="dashboard" ? <>
           <div className="page-heading dashboard-heading"><div><div className="eyebrow plain">WORKSPACE OVERVIEW</div><h1>Business overview</h1><p>Track your clients, projects and payments in one place.</p></div><div className="heading-actions"><button className="button primary" onClick={()=>setEditor({type:"clients"})}><Icon name="plus" size={18}/> Add client</button></div></div>
-          {!rows.length && <div className="live-welcome"><h2>Welcome to ClientFlow</h2><p>Add a client to begin your first project. Records are saved on this computer.</p></div>}
+          {hosted&&workspaces.length===0&&!loading&&<div className="live-welcome"><h2>Create your workspace</h2><p>A workspace is needed before business records can be stored.</p><button className="button primary" disabled={busy} onClick={()=>void startWorkspace()}>{busy?"Creating…":"Create workspace"}</button></div>}
+          {!rows.length && !hosted && <div className="live-welcome"><h2>Welcome to ClientFlow</h2><p>Add a client to begin your first project. Records are saved in your local workspace.</p></div>}
           <div className="metric-grid">{metrics.map(metric=><div className="metric-card" key={metric.title}>
             <div className="metric-card-top"><span className={"metric-icon "+metric.color}><Icon name={metric.icon}/></span><span className="metric-detail">{metric.detail}</span></div>
             <span className="metric-label">{metric.title}</span><strong>{metric.value}</strong>
@@ -244,7 +293,7 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
         </> : section==="reports" ? <BusinessReports records={rows}/>
           : section==="calendar" ? <><div className="page-heading"><div><h1>Calendar</h1><p>Scheduled projects and tasks.</p></div><button className="button primary" onClick={()=>setEditor({type:"tasks"})}>Add task</button></div><section className="panel">{table(rows.filter(r=>["tasks","projects"].includes(r.type)&&r.date).sort((a,b)=>a.date.localeCompare(b.date)))}</section></>
           : section==="activity" ? <><div className="page-heading"><div><div className="eyebrow plain">BUSINESS INSIGHTS</div><h1>Activity</h1><p>Recent changes recorded in this workspace.</p></div></div><section className="panel activity-list">{db.activities?.length?db.activities.slice().reverse().map(a=><div className="activity-entry" key={a.id}><span className="activity-icon"><Icon name="clock"/></span><div><strong>{a.action} {singular[a.type] || a.type} · {a.name}</strong><small>{formatLocalDate(a.at,preferences)}</small></div></div>):<div className="live-empty"><h3>No activity yet</h3><p>Changes to business records will appear here.</p></div>}</section></>
-          : section==="settings" ? <><div className="page-heading"><div><div className="eyebrow plain">WORKSPACE</div><h1>Business settings</h1><p>Manage your local business profile and invoice defaults.</p></div></div><BusinessSettingsForm settings={settings} onSave={savePreferences} onExport={exportData}/></>
+          : section==="settings" ? <><div className="page-heading"><div><div className="eyebrow plain">WORKSPACE</div><h1>Business settings</h1><p>Manage your business profile and invoice defaults.</p></div></div><BusinessSettingsForm settings={settings} onSave={savePreferences} onExport={exportData} hosted={hosted}/></>
           : section==="subscription" ? <PlanComparison settings={settings} onSave={savePreferences}/>
           : <section className="panel placeholder-panel"><h2>{label} is planned</h2><p>This module is part of a future development phase.</p></section>}
       </div>

@@ -21,7 +21,7 @@ async function getWorkspaceClient() {
 
   try {
     const { data, error } = await client.auth.getUser();
-    if (error && (error.status ?? 0) >= 500) {
+    if (error) {
       return {
         error: NextResponse.json({ error: "Unable to verify the Supabase session. Please try again." }, { status: 503 })
       };
@@ -38,6 +38,9 @@ async function getWorkspaceClient() {
 }
 
 export async function GET() {
+  if (!isSupabaseConfigured() && process.env.NODE_ENV === "development") {
+    return NextResponse.json({ workspaces: [], local: true });
+  }
   const access = await getWorkspaceClient();
   if ("error" in access) return access.error;
 
@@ -51,7 +54,15 @@ export async function GET() {
   if (error) {
     return NextResponse.json({ error: "Unable to load your workspaces. Apply the reviewed workspace migration first." }, { status: 503 });
   }
-  return NextResponse.json({ workspaces: data });
+  const workspaces = data.map(membership => {
+    const workspace = Array.isArray(membership.workspaces)
+      ? membership.workspaces[0]
+      : membership.workspaces;
+    return workspace
+      ? { id: workspace.id, name: workspace.name, role: membership.role }
+      : null;
+  }).filter(workspace => workspace !== null);
+  return NextResponse.json({ workspaces });
 }
 
 export async function POST(request: Request) {

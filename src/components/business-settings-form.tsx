@@ -4,15 +4,16 @@ import { useState, type FormEvent } from "react";
 import type { BusinessSettings } from "@/lib/business-settings";
 import {Icon} from "./icons";
 import Link from "next/link";
+import { workspaceFetch } from "@/lib/workspace-client";
 
-export async function settingsApi(method="GET",body?:BusinessSettings):Promise<BusinessSettings> {
-  const response=await fetch("/api/settings",{method,cache:"no-store",headers:{"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
+export async function settingsApi(method="GET",body?:BusinessSettings,workspaceId?:string):Promise<BusinessSettings> {
+  const response=await workspaceFetch("/api/settings",{method,cache:"no-store",headers:{"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})},workspaceId);
   const data=await response.json();
   if (!response.ok) throw new Error(data.error || "Unable to save settings.");
   return data;
 }
 
-export function BusinessSettingsForm({settings,onSave,onExport}:{settings:BusinessSettings;onSave:(s:BusinessSettings)=>Promise<void>;onExport:()=>void}) {
+export function BusinessSettingsForm({settings,onSave,onExport,hosted}:{settings:BusinessSettings;onSave:(s:BusinessSettings)=>Promise<void>;onExport:()=>void;hosted:boolean}) {
   const [logo,setLogo]=useState(settings.logo);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -37,11 +38,11 @@ export function BusinessSettingsForm({settings,onSave,onExport}:{settings:Busine
   }
   return <div className="workspace-settings-v3">
     <section className="panel workspace-summary"><span className="workspace-summary-logo">{settings.logo?<img src={settings.logo} alt="Business logo"/>:<Icon name="folder" size={25}/>}</span>
-      <div><div className="eyebrow plain">LOCAL WORKSPACE</div><h2>{settings.name}</h2><p>{[settings.email,settings.phone].filter(Boolean).join(" · ")||"Add business contact details below."}</p></div>
+      <div><div className="eyebrow plain">{hosted?"HOSTED BUSINESS WORKSPACE":"LOCAL BUSINESS WORKSPACE"}</div><h2>{settings.name}</h2><p>{[settings.email,settings.phone].filter(Boolean).join(" · ")||"Add business contact details below."}</p></div>
       <Link className="button secondary" href="/workspace/subscription">View subscription</Link>
     </section>
     <div className="settings-layout">
-    <section className="panel"><h2>Business profile</h2><p className="live-subtitle">Details used in your local workspace and printed invoices.</p>
+    <section className="panel"><h2>Business profile</h2><p className="live-subtitle">Details used in your workspace and printed invoices.</p>
       <form className="settings-form" onSubmit={submit}>
         <label>Business name<input name="name" required maxLength={160} defaultValue={settings.name}/></label>
         <div className="settings-fields"><label>Email<input name="email" type="email" maxLength={254} defaultValue={settings.email}/></label>
@@ -55,7 +56,7 @@ export function BusinessSettingsForm({settings,onSave,onExport}:{settings:Busine
         <button className="button primary" disabled={busy} type="submit">{busy?"Saving…":"Save settings"}</button>
       </form>
     </section>
-    <div className="account-sections"><section className="panel"><h2>Workspace details</h2><dl className="detail-list"><div><dt>Storage</dt><dd>Local workspace</dd></div><div><dt>Currency</dt><dd>NGN</dd></div><div><dt>Plan preference</dt><dd>{settings.preferredPlan}</dd></div></dl></section>
+    <div className="account-sections"><section className="panel"><h2>Workspace details</h2><dl className="detail-list"><div><dt>Storage</dt><dd>{hosted?"Hosted workspace":"Local JSON workspace"}</dd></div><div><dt>Currency</dt><dd>NGN</dd></div><div><dt>Plan preference</dt><dd>{settings.preferredPlan}</dd></div></dl></section>
     <section className="panel"><h2>Workspace data</h2><p className="live-subtitle">Download a copy of the current records and settings.</p><button className="button secondary live-section" onClick={onExport}>Export JSON</button></section></div>
   </div></div>;
 }

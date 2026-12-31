@@ -6,11 +6,12 @@ import {
   WorkspaceAuthorizationError,
   type WorkspaceRole
 } from "./workspace-authorization";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-const migrationRequired = () => NextResponse.json(
-  { error: "Business records remain unavailable until the database-backed repository is implemented." },
-  { status: 503 }
-);
+export type BusinessApiAccess = {
+  client: SupabaseClient;
+  workspaceId: string;
+};
 
 function workspaceIdFromRequest(request: Request) {
   return request.headers.get("x-workspace-id") ?? new URL(request.url).searchParams.get("workspaceId");
@@ -19,7 +20,7 @@ function workspaceIdFromRequest(request: Request) {
 export async function requireBusinessApiAccess(
   request: Request,
   allowedRoles: readonly WorkspaceRole[] = ["owner", "admin", "manager", "member"]
-) {
+): Promise<BusinessApiAccess | NextResponse | null> {
   if (!isSupabaseConfigured()) {
     return process.env.NODE_ENV === "development"
       ? null
@@ -34,7 +35,7 @@ export async function requireBusinessApiAccess(
   let user;
   try {
     const { data, error } = await client.auth.getUser();
-    if (error && (error.status ?? 0) >= 500) {
+    if (error) {
       return NextResponse.json({ error: "Unable to verify the Supabase session. Please try again." }, { status: 503 });
     }
     user = data.user;
@@ -48,7 +49,7 @@ export async function requireBusinessApiAccess(
 
   const workspaceId = workspaceIdFromRequest(request);
   if (!workspaceId) {
-    return migrationRequired();
+    return NextResponse.json({ error: "Select a workspace before accessing business records." }, { status: 400 });
   }
 
   try {
@@ -73,5 +74,5 @@ export async function requireBusinessApiAccess(
     return NextResponse.json({ error: "Unable to verify workspace membership. Please try again." }, { status: 503 });
   }
 
-  return migrationRequired();
+  return { client, workspaceId };
 }

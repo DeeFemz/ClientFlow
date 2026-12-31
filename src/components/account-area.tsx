@@ -8,6 +8,7 @@ import {notificationItems,type Activity,type SearchRecord} from "@/lib/workspace
 import {defaultPreferences,readPreferences,writePreferences,formatLocalDate,type LocalPreferences} from "@/lib/local-preferences";
 import {defaultBusinessSettings,type BusinessSettings} from "@/lib/business-settings";
 import {pageInfo} from "@/lib/navigation-model";
+import {workspaceFetch} from "@/lib/workspace-client";
 
 export function SiteFooter(){
   return <footer className="site-footer shared-footer"><span>© {new Date().getFullYear()} ClientFlow · v0.1.0</span><nav aria-label="Information"><Link href="/terms">Terms and conditions</Link><Link href="/privacy">Privacy policy</Link><Link href="/help">Help and support</Link></nav></footer>;
@@ -28,10 +29,10 @@ export function AccountArea({section}:{section:string}){
   const load=useCallback(async()=>{
     setRefreshing(true);
     try{
-      const [r,s]=await Promise.all([fetch("/api/records",{cache:"no-store"}),fetch("/api/settings",{cache:"no-store"})]);
-      if(!r.ok||!s.ok)throw new Error("Unable to load workspace.");
+      const [r,s]=await Promise.all([workspaceFetch("/api/records",{cache:"no-store"}),workspaceFetch("/api/settings",{cache:"no-store"})]);
+      if(!r.ok||!s.ok)throw new Error("Unable to load workspace information.");
       const data=await r.json();setRecords(data.records);setActivities(data.activities||[]);setItems(notificationItems(data.activities||[],data.records));setBusiness(await s.json());
-    }catch{setError("Unable to load workspace information.");}finally{setRefreshing(false);}
+    }catch(error){setError(error instanceof Error?error.message:"Unable to load workspace information.");}finally{setRefreshing(false);}
   },[]);
   useEffect(()=>{
     const p=readPreferences();setPrefs(p);setDraft(p);
@@ -81,7 +82,7 @@ export function AccountArea({section}:{section:string}){
           <section className="panel"><div className="panel-heading"><h2>Notification history</h2><button className="text-action" disabled={!items.some(n=>!read.includes(n.id))} onClick={()=>mark(items.map(n=>n.id))}>Mark all read</button></div>
             {items.length?items.map(n=><div className="notification-item" key={n.id}><Link href={n.href} onClick={()=>mark([n.id])}><strong>{!read.includes(n.id)&&"● "}{n.title}</strong><small>{n.description} · {formatLocalDate(n.at,prefs)}</small></Link>{!read.includes(n.id)&&<button className="text-action" onClick={()=>mark([n.id])}>Mark read</button>}</div>):<p className="empty">No activity or deadlines to show yet.</p>}
           </section>
-        </div>:<section className="panel account-section"><h2>Workspace data</h2><p>Business records are stored in the local workspace. Profile preferences are saved in this browser.</p>
+        </div>:<section className="panel account-section"><h2>Workspace data</h2><p>Business records are stored in the active workspace. Profile preferences are saved in this browser.</p>
           <Link className="button secondary" href="/workspace/settings">Open workspace export settings <Icon name="arrow" size={16}/></Link>
           <h2 className="live-section">Account services</h2><p>Hosted account management and account deletion are unavailable in this local version.</p>
           <Link className="small-link" href="/privacy">Read the privacy policy draft</Link>
@@ -90,4 +91,3 @@ export function AccountArea({section}:{section:string}){
     </main>
   </div>;
 }
-

@@ -7,6 +7,8 @@
 .sidebar-brand-link .brand{font-size:23px}
 .collapse-button{flex-shrink:0}
 .new-sidebar .workspace-switch{background:var(--raised);margin-bottom:7px;min-width:0}
+.workspace-selector{display:flex;flex-direction:column;gap:5px;margin:0 2px 12px;color:var(--muted);font-size:11px}
+.workspace-selector select{width:100%;min-height:34px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--input);color:var(--ink);font:inherit}
 .sidebar-copy{min-width:0}
 .sidebar-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .new-sidebar .workspace-nav{gap:0}
@@ -114,4 +116,3 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .app-topbar .top-actions{flex-shrink:0}
  .app-topbar{padding:7px 8px}
 }
-

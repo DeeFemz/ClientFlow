@@ -69,7 +69,7 @@ function decodeBusinessSnapshot(tables) {
     },
     activities: tables.activities.map(row => ({
       ...(row.legacy_data || {}), id: row.id, action: row.action, type: row.record_type,
-      recordId: row.record_id || "", name: row.name, at: row.occurred_at
+      recordId: row.record_id || row.legacy_data?.recordId || "", name: row.name, at: row.occurred_at
     }))
   };
 }

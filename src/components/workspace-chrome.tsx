@@ -29,7 +29,7 @@ function usePersonalNavigation(section:string){
   return {favorites,recent,toggle};
 }
 
-export function WorkspaceSidebar({section,open,close,name,logo}:{section:string;open:boolean;close:()=>void;name:string;logo?:string}){
+export function WorkspaceSidebar({section,open,close,name,logo,workspaces,workspaceId,onWorkspaceChange}:{section:string;open:boolean;close:()=>void;name:string;logo?:string;workspaces?:{id:string;name:string;role:string}[];workspaceId?:string;onWorkspaceChange?:(id:string)=>void}){
   const [collapsed,setCollapsed]=useState(false);
   const [mobile,setMobile]=useState(false);
   const [expanded,setExpanded]=useState<string[]>([]);
@@ -65,7 +65,8 @@ export function WorkspaceSidebar({section,open,close,name,logo}:{section:string;
       <div className="sidebar-brand-row"><Link href="/" aria-label="ClientFlow home" className="sidebar-brand-link"><Brand/></Link>
         <button className="icon-button collapse-button" onClick={toggleSidebar} aria-label={collapsed?"Expand sidebar":"Collapse sidebar"} title={collapsed?"Expand sidebar":"Collapse sidebar"}><Icon name={collapsed?"arrow":"menu"} size={19}/></button>
         <button className="icon-button drawer-close" onClick={close} aria-label="Close navigation"><Icon name="close"/></button></div>
-      <div className="workspace-switch">{logo?<img className="workspace-logo" src={logo} alt=""/>:<span className="workspace-avatar">C</span>}<div className="sidebar-copy"><strong>{name}</strong><small>Local workspace</small></div></div>
+      <div className="workspace-switch">{logo?<img className="workspace-logo" src={logo} alt=""/>:<span className="workspace-avatar">C</span>}<div className="sidebar-copy"><strong>{name}</strong><small>Workspace</small></div></div>
+      {!!workspaces&&workspaces.length>1&&<label className="workspace-selector sidebar-copy">Switch workspace<select aria-label="Switch workspace" value={workspaceId||""} onChange={event=>onWorkspaceChange?.(event.target.value)}>{workspaces.map(workspace=><option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label>}
       <nav className="workspace-nav" aria-label="Main menu">
         <div className="nav-caption">Main menu</div>{navLink("dashboard")}
         {!!favorites.length&&<div className="favorites-nav"><div className="nav-caption">Favourites</div>{favorites.filter(id=>id!=="dashboard"&&allPageIds.includes(id)).map(id=>navLink(id))}</div>}
@@ -82,7 +83,7 @@ export function WorkspaceSidebar({section,open,close,name,logo}:{section:string;
           </div>;
         })}
       </nav>
-      <div className="sidebar-end sidebar-copy">ClientFlow · Local workspace</div>
+      <div className="sidebar-end sidebar-copy">ClientFlow · Workspace</div>
     </aside>
   </>;
 }
