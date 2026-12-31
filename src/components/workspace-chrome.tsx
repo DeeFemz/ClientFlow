@@ -8,6 +8,7 @@ import {useDialogFocus} from "./dialog-focus";
 import {menuGroups,pageInfo,createTypes,createLabels,createHref,allPageIds} from "@/lib/navigation-model";
 import {defaultPreferences,readPreferences,formatLocalDate} from "@/lib/local-preferences";
 import {notificationItems,type Activity,type SearchRecord} from "@/lib/workspace-discovery.cjs";
+import {SignOutButton} from "./sign-out-button";
 export {notificationItems,type Activity,type SearchRecord} from "@/lib/workspace-discovery.cjs";
 export const accountLinks=[["My profile","/account/profile"],["Account preferences","/account/preferences"],["Notifications","/account/notifications"],["Data and privacy","/account/privacy"],["Help and support","/help"],["Terms and conditions","/terms"],["Privacy policy","/privacy"]];
 
@@ -132,6 +133,7 @@ export function WorkspaceTopbar({label,section="dashboard",records,activities,on
         <Link href="/account/preferences#appearance" onClick={()=>setPanel(null)}>Appearance</Link>
         <button className="mobile-refresh-action" disabled={refreshing} onClick={()=>{setPanel(null);onRefresh();}}>Refresh workspace</button>
         <Link href="/workspace/subscription" onClick={()=>setPanel(null)}>Subscription</Link><Link href="/help" onClick={()=>setPanel(null)}>Help and support</Link>
+        <SignOutButton/>
       </div>}
       {panel==="notifications"&&<div className="top-popover notification-popover"><div className="popover-heading"><strong>Notifications</strong><button className="text-action" onClick={()=>mark(notifications.map(n=>n.id))} disabled={!unread}>Mark all read</button></div>
         {!prefs.notifications?<p>Notifications are turned off in preferences.</p>:notifications.length?notifications.slice(0,8).map(n=><div className="notification-item" key={n.id}><Link href={n.href} onClick={()=>{mark([n.id]);setPanel(null);}}><strong>{!read.includes(n.id)&&"● "}{n.title}</strong><small>{n.description} · {formatLocalDate(n.at,prefs)}</small></Link>{!read.includes(n.id)&&<button className="text-action" onClick={()=>mark([n.id])}>Read</button>}</div>):<p>No activity or upcoming deadlines yet.</p>}
@@ -141,4 +143,3 @@ export function WorkspaceTopbar({label,section="dashboard",records,activities,on
     </div>
   </header>;
 }
-

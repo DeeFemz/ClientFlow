@@ -13,9 +13,10 @@ import { PlanComparison } from "./plan-comparison";
 import { defaultBusinessSettings, type BusinessSettings } from "@/lib/business-settings";
 import {defaultPreferences,readPreferences,formatLocalDate} from "@/lib/local-preferences";
 import {useDialogFocus} from "./dialog-focus";
+import {TaskWorkspace} from "./task-workspace";
 
 type Item = {description:string; amount:number};
-type RecordType = {id:string; type:string; name:string; detail:string; amount:number; date:string; clientId:string; projectId:string; invoiceId:string; status:string; items:Item[]; priority?:string; subtotal?:number; taxAmount?:number; taxRateBps?:number; email?:string; phone?:string; notes?:string; progress?:number; assignee?:string; paymentReference?:string; createdAt?:string};
+type RecordType = {id:string; type:string; name:string; detail:string; amount:number; date:string;startDate?:string; clientId:string; projectId:string; invoiceId:string; status:string; items:Item[]; priority?:string; subtotal?:number; taxAmount?:number; taxRateBps?:number; email?:string; phone?:string; notes?:string; progress?:number; assignee?:string; paymentReference?:string; createdAt?:string;estimatedMinutes?:number;actualMinutes?:number;archived?:boolean;parentTaskId?:string;checklist?:{id:string;text:string;done:boolean}[];comments?:{id:string;text:string;at:string}[]};
 type Activity = {id:string;action:string;type:string;recordId:string;name:string;clientId:string;projectId:string;at:string};
 type Database = {version:number; records:RecordType[];activities?:Activity[]};
 const editable = ["clients","projects","tasks","invoices","quotations","payments","expenses"];
@@ -41,7 +42,7 @@ async function api(method="GET",body?:unknown):Promise<Database> {
   return data;
 }
 
-function RecordEditor({type,record,rows,busy,error,defaultTaxRateBps,onClose,onSave}:{type:string;record?:RecordType;rows:RecordType[];busy:boolean;error:string;defaultTaxRateBps:number;onClose:()=>void;onSave:(record:unknown)=>Promise<void>}) {
+function RecordEditor({type,record,rows,busy,error,defaultTaxRateBps,taskStatuses,parentTaskId,onClose,onSave}:{type:string;record?:RecordType;rows:RecordType[];busy:boolean;error:string;defaultTaxRateBps:number;taskStatuses:string[];parentTaskId?:string;onClose:()=>void;onSave:(record:unknown)=>Promise<void>}) {
   const initial=record?.items?.length ? record.items : [{description:record?.detail || "",amount:record?.subtotal ?? record?.amount ?? 0}];
   const [items,setItems]=useState<Item[]>(initial);
   const [taxRate,setTaxRate]=useState(String((record ? record.taxRateBps || 0 : defaultTaxRateBps)/100));
@@ -97,11 +98,12 @@ function RecordEditor({type,record,rows,busy,error,defaultTaxRateBps,onClose,onS
           <p className="live-subtitle">Total: {money(items.reduce((a,i)=>a+i.amount,0)+Math.round(items.reduce((a,i)=>a+i.amount,0)*Number(taxRate || 0)/100))}</p>
         </div>}
         {type!=="clients" && <label>{type==="invoices" ? "Due date" : type==="projects" || type==="tasks" ? "Deadline" : "Date"}<input type="date" name="date" defaultValue={record?.date || today()}/></label>}
-        {["projects","tasks"].includes(type) && <label>Status<select name="status" defaultValue={record?.status || (type==="tasks"?"To do":"Pending")}>
-          {(type==="tasks"?["To do","In progress","Completed"]:["Pending","In progress","In review","Completed","Cancelled"]).map(s=><option key={s}>{s}</option>)}
+        {["projects","tasks"].includes(type) && <label>Status<select name="status" defaultValue={record?.status || (type==="tasks"?(taskStatuses[0]||"To do"):"Pending")}>
+          {(type==="tasks"?taskStatuses:["Pending","In progress","In review","Completed","Cancelled"]).map(s=><option key={s}>{s}</option>)}
         </select></label>}
         {type==="tasks" && <label>Priority<select name="priority" defaultValue={record?.priority || "Medium"}>{["Low","Medium","High","Urgent"].map(p=><option key={p}>{p}</option>)}</select></label>}
         {type==="tasks" && <label>Assignee name<input name="assignee" maxLength={160} defaultValue={record?.assignee || ""}/></label>}
+        {type==="tasks" && <><input type="hidden" name="parentTaskId" value={record?.parentTaskId||parentTaskId||""}/><label>Start date<input type="date" name="startDate" defaultValue={record?.startDate||""}/></label><label>Estimated time (minutes)<input type="number" min="0" max="1000000" name="estimatedMinutes" defaultValue={record?.estimatedMinutes||0}/></label><label>Time spent (minutes)<input type="number" min="0" max="1000000" name="actualMinutes" defaultValue={record?.actualMinutes||0}/></label></>}
         {type==="projects" && <label>Progress (%)<input name="progress" type="number" min="0" max="100" step="1" defaultValue={record?.progress || 0}/></label>}
         {type==="clients" && <><label>Email<input name="email" type="email" maxLength={254} defaultValue={record?.email || ""}/></label><label>Phone<input name="phone" type="tel" maxLength={60} defaultValue={record?.phone || ""}/></label></>}
         <label>{type==="clients"?"Contact details (additional)":"Notes"}<textarea name="detail" maxLength={2000} defaultValue={record?.detail || ""}/></label>
@@ -120,9 +122,10 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
   const [settings,setSettings]=useState<BusinessSettings>(defaultBusinessSettings);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
-  const [editor,setEditor]=useState<{type:string; record?:RecordType}|null>(create&&editable.includes(section)?{type:section}:null);
+  const [editor,setEditor]=useState<{type:string; record?:RecordType;parentTaskId?:string}|null>(create&&editable.includes(section)?{type:section}:null);
   const [printing,setPrinting]=useState<RecordType|null>(null);
   const [profile,setProfile]=useState<RecordType|null>(null);
+  const [recordView,setRecordView]=useState<RecordType|null>(null);
   const [menu,setMenu]=useState(false);
   const [query,setQuery]=useState("");
   const [taskFilter,setTaskFilter]=useState("All");
@@ -130,6 +133,7 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
   const [refreshing,setRefreshing]=useState(false);
   const [notice,setNotice]=useState(saved?"Record saved.":"");
   const [preferences,setPreferences]=useState(defaultPreferences);
+  const [taskStatuses,setTaskStatuses]=useState(["To do","In progress","Blocked","Completed"]);
   useEffect(()=>{
     const sync=()=>setPreferences(readPreferences());
     sync();window.addEventListener("storage",sync);window.addEventListener("clientflow-preferences",sync);
@@ -140,19 +144,19 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
   const refresh=useCallback(async()=>{
     if(refreshLock.current)return;
     refreshLock.current=true;setRefreshing(true);setNotice("");
-    try {const [records,preferences]=await Promise.all([api(),settingsApi()]);setDb(records);setSettings(preferences);setError("");setNotice("Workspace updated.");}
+    try {const [records,preferences,statusResponse]=await Promise.all([api(),settingsApi(),fetch("/api/task-statuses",{cache:"no-store"}).then(r=>r.json())]);setDb(records);setSettings(preferences);setTaskStatuses(statusResponse.statuses||taskStatuses);setError("");setNotice("Workspace updated.");}
     catch(e){setError("Unable to refresh. "+message(e));}
     finally{refreshLock.current=false;setRefreshing(false);}
   },[]);
   const reload=useCallback(async()=>{
     setLoading(true);
-    try {const [records,preferences]=await Promise.all([api(),settingsApi()]);setDb(records);setSettings(preferences);setError("");} catch(e){setError(message(e));} finally{setLoading(false);}
+    try {const [records,preferences,statusResponse]=await Promise.all([api(),settingsApi(),fetch("/api/task-statuses",{cache:"no-store"}).then(r=>r.json())]);setDb(records);setSettings(preferences);setTaskStatuses(statusResponse.statuses||["To do","In progress","Blocked","Completed"]);setError("");} catch(e){setError(message(e));} finally{setLoading(false);}
   },[]);
   useEffect(()=>{void reload();},[reload]);
   useEffect(()=>{
     if(!recordId||loading||openedRecord.current===recordId)return;
     const record=db.records.find(r=>r.id===recordId&&r.type===section);
-    if(record){openedRecord.current=recordId;if(["clients","projects"].includes(record.type))setProfile(record);else setEditor({type:record.type,record});}
+    if(record){openedRecord.current=recordId;if(["clients","projects"].includes(record.type))setProfile(record);else if(section!=="tasks")setRecordView(record);}
   },[recordId,loading,db.records,section]);
   useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(""),3000);return ()=>window.clearTimeout(timer);},[notice]);
   const rows=db.records;
@@ -171,6 +175,10 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
     setBusy(true);setError("");
     try {setDb(await api(method,{type,id,record}));return true;} catch(e){setError(message(e));return false;} finally{setBusy(false);}
   }
+  async function saveTaskStatuses(statuses:string[]) {
+    const response=await fetch("/api/task-statuses",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({statuses})});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"Unable to save task statuses.");setTaskStatuses(data.statuses);
+  }
   function closeEditor(didSave=false){setEditor(null);setError("");if(create)router.replace("/workspace/"+section+(didSave?"?saved=1":""),{scroll:false});}
   async function remove(r:RecordType) {
     if(window.confirm("Delete "+r.name+"?")) await change("DELETE",r.type,r.id);
@@ -184,9 +192,9 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
   }
   function table(list:RecordType[],emptyType?:string) {
     if(!list.length) return <div className="live-empty"><h3>{emptyType ? "No "+emptyType+" yet" : "No records to show"}</h3><p>{emptyType ? "Add your first record to get started." : "New records will appear here."}</p>{emptyType && editable.includes(emptyType) && <button className="button primary" onClick={()=>setEditor({type:emptyType})}>Add {singular[emptyType]}</button>}</div>;
-    return <div className="table-wrap"><table><thead><tr><th>Name</th><th>Details</th><th>Status</th><th>Date</th><th>Amount</th><th>Actions</th></tr></thead><tbody>{list.map(r=><tr key={r.id}>
-      <td><strong>{r.name}</strong></td><td>{find(r.clientId)?.name || find(r.projectId)?.name || find(r.invoiceId)?.name || r.email || r.phone || r.detail || "—"}</td><td><span className="status-badge">{status(r)}</span>{r.type==="tasks" && <div className="live-subtitle">{r.priority || "Medium"} priority{r.assignee ? " · "+r.assignee : ""}</div>}{r.type==="projects" && <div className="live-subtitle">{r.progress || 0}% complete</div>}</td><td>{formatLocalDate(r.date,preferences)}{r.type==="tasks" && r.date && r.date<today() && r.status!=="Completed" && <div className="live-subtitle">Overdue</div>}</td><td>{r.amount ? money(r.amount) : "—"}</td>
-      <td>{["clients","projects"].includes(r.type) && <button className="row-action" onClick={()=>setProfile(r)}>View</button>}<button className="row-action" onClick={()=>setEditor({type:r.type,record:r})}>Edit</button>{r.type==="invoices" && <button className="row-action" onClick={()=>{setPrinting(r);requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));}}>Print</button>}<button className="row-action delete" disabled={busy} onClick={()=>void remove(r)}>Delete</button></td>
+    return <div className="table-wrap record-table-wrap"><table className="compact-record-table"><thead><tr><th>Name</th><th>Details</th><th>Status</th><th>Date</th><th>Amount</th><th>Actions</th></tr></thead><tbody>{list.map(r=><tr key={r.id}>
+      <td data-label="Name"><button className="record-open-link" onClick={()=>["clients","projects"].includes(r.type)?setProfile(r):setRecordView(r)}><strong>{r.name}</strong><span>Open record →</span></button></td><td data-label="Details">{find(r.clientId)?.name || find(r.projectId)?.name || find(r.invoiceId)?.name || r.email || r.phone || r.detail || "—"}</td><td data-label="Status"><span className="status-badge">{status(r)}</span>{r.type==="tasks" && <div className="live-subtitle">{r.priority || "Medium"} priority{r.assignee ? " · "+r.assignee : ""}</div>}{r.type==="projects" && <div className="live-subtitle">{r.progress || 0}% complete</div>}</td><td data-label="Date">{formatLocalDate(r.date,preferences)}{r.type==="tasks" && r.date && r.date<today() && r.status!=="Completed" && <div className="live-subtitle">Overdue</div>}</td><td data-label="Amount">{r.amount ? money(r.amount) : "—"}</td>
+      <td data-label="Actions" className="record-actions"><button className="row-action" onClick={()=>setEditor({type:r.type,record:r})}>Edit</button>{r.type==="invoices" && <button className="row-action" onClick={()=>{setPrinting(r);requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));}}>Print</button>}<button className="row-action delete" disabled={busy} onClick={()=>void remove(r)}>Delete</button></td>
     </tr>)}</tbody></table></div>;
   }
   function chart() {
@@ -230,7 +238,7 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
           <section className="panel live-section"><div className="panel-heading"><h2>Recent activity</h2></div>
             {db.activities?.length ? <div>{db.activities.slice(-8).reverse().map(a=><div className="task-row" key={a.id}><span><strong>{a.action} {singular[a.type] || a.type} · {a.name}</strong><small>{new Date(a.at).toLocaleString()}</small></span></div>)}</div> : <p className="empty">Activity will appear as records change.</p>}
           </section>
-        </> : editable.includes(section) ? <>
+        </> : section==="tasks" ? <TaskWorkspace tasks={byType("tasks")} projects={byType("projects")} statuses={taskStatuses} preferences={preferences} recordId={recordId} busy={busy} onAdd={()=>setEditor({type:"tasks"})} onEdit={task=>setEditor({type:"tasks",record:task as unknown as RecordType})} onChange={async(task,patch)=>{await change("PATCH","tasks",task.id,patch);}} onStatuses={saveTaskStatuses} onCreateSubtask={parent=>setEditor({type:"tasks",parentTaskId:parent.id})}/> : editable.includes(section) ? <>
           <div className="page-heading"><div><div className="eyebrow plain">WORKSPACE</div><h1>{label}</h1><p>{descriptions[section]}</p></div><button className="button primary" onClick={()=>setEditor({type:section})}><Icon name="plus" size={18}/> Add {singular[section]}</button></div>
           <section className="panel"><div className="panel-heading live-toolbar"><h2>{label}</h2><input className="live-search" aria-label="Search records" placeholder="Search records…" value={query} onChange={e=>setQuery(e.target.value)}/>{section==="tasks" && <select className="live-search" aria-label="Filter tasks by status" value={taskFilter} onChange={e=>setTaskFilter(e.target.value)}>{["All","To do","In progress","Completed","Overdue"].map(s=><option key={s}>{s}</option>)}</select>}</div>{table(visible,query || (section==="tasks" && taskFilter!=="All") ? undefined : section)}</section>
         </> : section==="reports" ? <BusinessReports records={rows}/>
@@ -241,7 +249,7 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
           : <section className="panel placeholder-panel"><h2>{label} is planned</h2><p>This module is part of a future development phase.</p></section>}
       </div>
     </main>
-    {editor && !loading && <RecordEditor type={editor.type} record={editor.record} rows={rows} busy={busy} error={error} defaultTaxRateBps={settings.defaultTaxRateBps} onClose={()=>closeEditor()} onSave={async record=>{const ok=await change(editor.record?"PATCH":"POST",editor.type,editor.record?.id || "",record);if(ok){closeEditor(true);setNotice("Record saved.");}}}/>}
+    {editor && !loading && <RecordEditor type={editor.type} record={editor.record} rows={rows} busy={busy} error={error} defaultTaxRateBps={settings.defaultTaxRateBps} taskStatuses={taskStatuses} parentTaskId={editor.parentTaskId} onClose={()=>closeEditor()} onSave={async record=>{const ok=await change(editor.record?"PATCH":"POST",editor.type,editor.record?.id || "",record);if(ok){closeEditor(true);setNotice("Record saved.");}}}/>}
     {profile && <div className="modal-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setProfile(null);}}>
       <section className="modal live-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title">
         <div className="panel-heading"><h2 id="profile-title">{profile.name}</h2><button className="icon-button" aria-label="Close profile" onClick={()=>setProfile(null)}><Icon name="close"/></button></div>
@@ -257,6 +265,27 @@ export function LiveWorkspace({section,recordId,create=false,saved=false}:{secti
           </div>;
         })()}
         <div className="modal-actions"><button className="button secondary" onClick={()=>setProfile(null)}>Close</button><button className="button primary" onClick={()=>{setEditor({type:profile.type,record:profile});setProfile(null);}}>Edit profile</button></div>
+      </section>
+    </div>}
+    {recordView && <div className="modal-overlay record-view-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setRecordView(null);}}>
+      <section className="modal live-modal record-view-modal" role="dialog" aria-modal="true" aria-labelledby="record-view-title">
+        <header className="record-view-header"><div><span className="eyebrow plain">{singular[recordView.type]||recordView.type} record</span><h2 id="record-view-title">{recordView.name}</h2><span className="status-badge">{status(recordView)}</span></div><button className="icon-button" aria-label="Close record" onClick={()=>setRecordView(null)}><Icon name="close"/></button></header>
+        <div className="record-summary-grid">
+          <article><span>{recordView.type==="invoices"?"Invoice total":recordView.type==="payments"?"Payment amount":recordView.type==="expenses"?"Expense amount":"Amount"}</span><strong>{recordView.amount?money(recordView.amount):"—"}</strong></article>
+          <article><span>{recordView.type==="invoices"?"Paid so far":"Date"}</span><strong>{recordView.type==="invoices"?money(paid(recordView.id)):formatLocalDate(recordView.date,preferences)}</strong></article>
+          <article><span>{recordView.type==="invoices"?"Balance due":recordView.type==="projects"?"Progress":"Due date"}</span><strong>{recordView.type==="invoices"?money(balance(recordView)):recordView.type==="projects"?(recordView.progress||0)+"%":recordView.date?formatLocalDate(recordView.date,preferences):"—"}</strong></article>
+        </div>
+        <div className="record-view-columns"><div className="record-view-main">
+          <section className="record-view-card"><h3>{recordView.type==="invoices"||recordView.type==="quotations"?"Line items":"Record details"}</h3>
+            {recordView.items?.length ? <div className="record-line-items">{recordView.items.map((item,i)=><div key={i}><span>{item.description}</span><strong>{money(item.amount)}</strong></div>)}</div> : <p className="record-view-description">{recordView.detail||"No additional details have been added."}</p>}
+            {recordView.type==="invoices"||recordView.type==="quotations" ? <div className="record-totals"><div><span>Subtotal</span><strong>{money(recordView.subtotal??recordView.amount)}</strong></div>{!!recordView.taxAmount&&<div><span>Tax</span><strong>{money(recordView.taxAmount)}</strong></div>}<div><span>Total</span><strong>{money(recordView.amount)}</strong></div></div>:null}
+          </section>
+          {recordView.type==="invoices"&&<section className="record-view-card"><h3>Payments</h3>{byType("payments").filter(p=>p.invoiceId===recordView.id).sort((a,b)=>b.date.localeCompare(a.date)).map(p=><div className="record-related-row" key={p.id}><div><strong>{p.name}</strong><small>{formatLocalDate(p.date,preferences)}{p.paymentReference?" · "+p.paymentReference:""}</small></div><strong>{money(p.amount)}</strong></div>)}{!byType("payments").some(p=>p.invoiceId===recordView.id)&&<p className="record-view-muted">No payments recorded yet.</p>}</section>}
+          {!!recordView.notes&&<section className="record-view-card"><h3>Notes</h3><p className="record-view-description">{recordView.notes}</p></section>}
+          <section className="record-view-card"><h3>Recent activity</h3>{(db.activities||[]).filter(a=>a.recordId===recordView.id).slice(-8).reverse().map(a=><div className="record-related-row" key={a.id}><span>{a.action} {singular[a.type]||a.type}</span><small>{new Date(a.at).toLocaleString()}</small></div>)}{!(db.activities||[]).some(a=>a.recordId===recordView.id)&&<p className="record-view-muted">No activity recorded yet.</p>}</section>
+        </div><aside className="record-view-side"><section className="record-view-card"><h3>Related records</h3>{recordView.clientId&&<div className="record-related-row"><span>Client</span><strong>{find(recordView.clientId)?.name||"—"}</strong></div>}{recordView.projectId&&<div className="record-related-row"><span>Project</span><strong>{find(recordView.projectId)?.name||"—"}</strong></div>}{recordView.invoiceId&&<div className="record-related-row"><span>Invoice</span><strong>{find(recordView.invoiceId)?.name||"—"}</strong></div>}{recordView.email&&<div className="record-related-row"><span>Email</span><strong>{recordView.email}</strong></div>}{recordView.phone&&<div className="record-related-row"><span>Phone</span><strong>{recordView.phone}</strong></div>}{!recordView.clientId&&!recordView.projectId&&!recordView.invoiceId&&!recordView.email&&!recordView.phone&&<p className="record-view-muted">No linked records.</p>}</section>
+          <section className="record-view-card"><h3>Dates</h3><div className="record-related-row"><span>Created</span><strong>{recordView.createdAt?formatLocalDate(recordView.createdAt,preferences):"—"}</strong></div><div className="record-related-row"><span>{recordView.type==="invoices"?"Due date":"Date"}</span><strong>{recordView.date?formatLocalDate(recordView.date,preferences):"—"}</strong></div></section></aside></div>
+        <footer className="record-view-actions"><button className="button secondary" onClick={()=>setRecordView(null)}>Close</button><button className="button primary" onClick={()=>{setEditor({type:recordView.type,record:recordView});setRecordView(null);}}>Edit {singular[recordView.type]||"record"}</button>{recordView.type==="invoices"&&<button className="button secondary" onClick={()=>{setPrinting(recordView);requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));}}>Print invoice</button>}</footer>
       </section>
     </div>}
     {printing && <div className="print-invoice">

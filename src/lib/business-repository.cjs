@@ -7,7 +7,9 @@ function createBusinessRepository(store) {
       return store.change(method, type, id, input);
     },
     async getSettings() { return store.getSettings(); },
-    async saveSettings(input) { return store.saveSettings(input); }
+    async saveSettings(input) { return store.saveSettings(input); },
+    async getTaskStatuses() { return store.getTaskStatuses(); },
+    async saveTaskStatuses(input) { return store.saveTaskStatuses(input); }
   };
 }
 

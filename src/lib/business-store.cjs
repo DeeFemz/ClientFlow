@@ -4,7 +4,8 @@ const { randomUUID } = require("node:crypto");
 
 const types = ["clients","projects","tasks","invoices","payments","expenses","quotations"];
 const file = process.env.CLIENTFLOW_DATA_FILE || path.join(process.cwd(), "data", "workspace.json");
-const empty = () => ({version:1, records:[]});
+const defaultTaskStatuses = ["To do","In progress","Blocked","Completed"];
+const empty = () => ({version:1, records:[], taskStatuses:defaultTaskStatuses});
 function addActivity(db,action,record) {
   if (!Array.isArray(db.activities)) db.activities=[];
   const invoice=db.records.find(r=>r.id===record.invoiceId && r.type==="invoices");
@@ -15,8 +16,21 @@ function addActivity(db,action,record) {
     at:new Date().toISOString()});
 }
 function read() {
-  if (!fs.existsSync(file)) return empty();
-  return JSON.parse(fs.readFileSync(file,"utf8"));
+  if (!fs.existsSync(/*turbopackIgnore: true*/ file)) return empty();
+  const db=JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ file,"utf8"));
+  if (!Array.isArray(db.taskStatuses) || !db.taskStatuses.length) db.taskStatuses=defaultTaskStatuses;
+  for (const task of db.records.filter(r=>r.type==="tasks")) if (task.status && !db.taskStatuses.includes(task.status)) db.taskStatuses.push(task.status);
+  return db;
+}
+function getTaskStatuses() { return read().taskStatuses; }
+function saveTaskStatuses(input) {
+  if (!Array.isArray(input)) fail("Provide task status names.");
+  const statuses=[...new Set(input.map(s=>String(s).trim()).filter(Boolean))];
+  if (statuses.length<2 || statuses.length>12 || statuses.some(s=>s.length>40)) fail("Use 2 to 12 task statuses, each up to 40 characters.");
+  const db=read();
+  const used=new Set(db.records.filter(r=>r.type==="tasks").map(r=>r.status));
+  if ([...used].some(s=>!statuses.includes(s))) fail("Keep every status currently used by a task.");
+  db.taskStatuses=statuses;write(db);return statuses;
 }
 function write(db) {
   fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -113,11 +127,19 @@ function change(method,type,id,input={}) {
   }
   const priority=String(value.priority || "Medium");
   if (type==="tasks" && !["Low","Medium","High","Urgent"].includes(priority)) fail("Choose a valid task priority.");
+  if (type==="tasks" && !db.taskStatuses.includes(String(value.status || "To do"))) fail("Choose a configured task status.");
+  const minutes=(field,label)=>{const n=Number(value[field]||0);if(!Number.isInteger(n)||n<0||n>1000000)fail(`Enter valid ${label} minutes.`);return n;};
+  let checklist=[];
+  if (type==="tasks") {
+    if (value.checklist!==undefined && !Array.isArray(value.checklist)) fail("Checklist data is invalid.");
+    checklist=(value.checklist || previous?.checklist || []).slice(0,40).map((item,i)=>({id:String(item.id||randomUUID()),text:String(item.text||"").trim().slice(0,180),done:Boolean(item.done)})).filter(item=>item.text);
+    if (value.comments!==undefined && !Array.isArray(value.comments)) fail("Discussion data is invalid.");
+  }
   const progress=Number(value.progress || 0);
   if (type==="projects" && (!Number.isInteger(progress) || progress<0 || progress>100)) fail("Enter project progress from 0 to 100.");
-  const record={id:previous?.id || randomUUID(),type,name,detail:String(value.detail || "").slice(0,2000),amount,items,date,clientId,projectId,invoiceId,status:String(value.status || "Active").slice(0,40),createdAt:previous?.createdAt || new Date().toISOString(),
+  const record={id:previous?.id || randomUUID(),type,name,detail:String(value.detail || "").slice(0,2000),amount,items,date,clientId,projectId,invoiceId,status:String(value.status || (type==="tasks"?(db.taskStatuses[0]||"To do"):"Active")).slice(0,40),createdAt:previous?.createdAt || new Date().toISOString(),
     ...(["invoices","quotations"].includes(type) ? {subtotal,taxAmount,taxRateBps} : {}),
-    ...(type==="tasks" ? {priority,assignee:String(value.assignee || "").slice(0,160)} : {}),
+    ...(type==="tasks" ? {priority,assignee:String(value.assignee || "").slice(0,160),startDate:String(value.startDate||"").slice(0,10),estimatedMinutes:minutes("estimatedMinutes","estimate"),actualMinutes:minutes("actualMinutes","actual time"),archived:Boolean(value.archived),parentTaskId:String(value.parentTaskId||""),checklist,comments:(value.comments||previous?.comments||[]).slice(-200).map(c=>({id:String(c.id||randomUUID()),text:String(c.text||"").trim().slice(0,2000),at:String(c.at||new Date().toISOString())})).filter(c=>c.text)} : {}),
     ...(type==="payments" ? {paymentReference:String(value.paymentReference || "").trim().slice(0,160)} : {}),
     ...(type==="projects" ? {progress:value.status==="Completed" ? 100 : progress} : {}),
     ...(type==="clients" ? {email:String(value.email || "").slice(0,254),phone:String(value.phone || "").slice(0,60),notes:String(value.notes || "").slice(0,2000)} : {})};
@@ -126,4 +148,4 @@ function change(method,type,id,input={}) {
   addActivity(db,previous ? "Updated" : "Created",record);
   write(db); return db;
 }
-module.exports={read,change,types,getSettings,saveSettings};
+module.exports={read,change,types,getSettings,saveSettings,getTaskStatuses,saveTaskStatuses};

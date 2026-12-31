@@ -59,6 +59,25 @@ test("stores task priority and project progress",()=>{
   assert.equal(db.records.find(r=>r.name==="Edit").priority,"High");
   assert.throws(()=>store.change("POST","tasks","",{name:"Invalid",priority:"Unknown"}),/priority/);
 });
+test("persists task detail, checklist and local discussion fields",()=>{
+  const db=store.change("POST","tasks","",{name:"Prepare launch",status:"To do",startDate:"2027-01-05",date:"2027-01-18",estimatedMinutes:90,actualMinutes:25,checklist:[{text:"Draft copy",done:false}],comments:[{text:"Waiting for the first draft",at:"2027-01-05T10:00:00.000Z"}]});
+  const task=db.records.find(r=>r.name==="Prepare launch");
+  assert.equal(task.startDate,"2027-01-05");
+  assert.equal(task.estimatedMinutes,90);
+  assert.equal(task.actualMinutes,25);
+  assert.deepEqual(task.checklist.map(i=>[i.text,i.done]),[["Draft copy",false]]);
+  assert.equal(task.comments[0].text,"Waiting for the first draft");
+  const saved=store.change("PATCH","tasks",task.id,{checklist:[{...task.checklist[0],done:true}]});
+  assert.equal(saved.records.find(r=>r.id===task.id).comments[0].text,"Waiting for the first draft");
+  assert.equal(saved.records.find(r=>r.id===task.id).checklist[0].done,true);
+});
+test("allows configurable task statuses and retains statuses used by existing tasks",()=>{
+  store.change("POST","tasks","",{name:"Review brief",status:"To do"});
+  assert.throws(()=>store.saveTaskStatuses(["Ready","Complete"]),/currently used/);
+  assert.deepEqual(store.saveTaskStatuses(["To do","Ready","In progress","Blocked","Completed"]),["To do","Ready","In progress","Blocked","Completed"]);
+  assert.equal(store.change("POST","tasks","",{name:"Second review",status:"Ready"}).records.at(-1).status,"Ready");
+  assert.throws(()=>store.change("POST","tasks","",{name:"Invalid column",status:"Somewhere else"}),/configured task status/);
+});
 test("saves business settings and plan preferences",()=>{
   const saved=store.saveSettings({name:"Studio",email:"studio@example.com",defaultTaxRateBps:750,preferredPlan:"starter"});
   assert.equal(saved.name,"Studio");

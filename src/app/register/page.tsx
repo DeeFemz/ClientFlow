@@ -1,2 +1,6 @@
 import { AuthPreview } from "@/components/auth-preview";
-export default function Page() { return <AuthPreview mode="register"/>; }
+import { redirectAuthenticatedUser } from "@/lib/supabase/auth";
+export default async function Page() {
+  await redirectAuthenticatedUser();
+  return <AuthPreview mode="register"/>;
+}
