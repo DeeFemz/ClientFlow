@@ -3,7 +3,7 @@ services:
     name: clientflow-staging
     runtime: node
     plan: free
-    branch: main
+    branch: staging/clientflow
     autoDeployTrigger: 'off'
     buildCommand: npm ci && npm run build
     startCommand: npm start
