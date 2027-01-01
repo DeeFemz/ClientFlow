@@ -19,7 +19,7 @@ export function CommandCentre({records,close,recent}:{records:SearchRecord[];clo
     if(!q&&recent.length)result.push({title:"Recent pages",links:recent.filter(id=>allPageIds.includes(id)).slice(0,4).map(id=>({...pageInfo(id),detail:"Page"}))});
     if(pages.length)result.push({title:"Pages",links:pages.slice(0,q?12:6).map(id=>({...pageInfo(id),detail:"Page"}))});
     if(actions.length)result.push({title:"Quick create",links:actions.map(t=>({label:"New "+createLabels[t],detail:"Create record",href:createHref(t),icon:"plus"}))});
-    if(q)for(const type of ["clients","projects","tasks","invoices","payments"]){
+    if(q)for(const type of ["clients","projects","tasks","invoices","quotations","payments","expenses"]){
       const found=records.filter(r=>r.type===type&&matchesCommand(r.name+" "+r.detail+" "+(r.email||""),q)).slice(0,8);
       if(found.length)result.push({title:pageInfo(type).label,links:found.map(r=>({label:r.name,detail:r.status||r.detail||"Record",href:sectionHref(type)+"?record="+encodeURIComponent(r.id),icon:pageInfo(type).icon}))});
     }

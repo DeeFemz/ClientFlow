@@ -1,8 +1,8 @@
 import {navigation} from "./navigation";
 import {sectionHref} from "./workspace-discovery.cjs";
 export const menuGroups=[
-  {label:"Work management",icon:"folder",items:["clients","projects","tasks","calendar"]},
-  {label:"Finance",icon:"wallet",items:["invoices","quotations","payments","expenses"]},
+  {label:"Work management",icon:"folder",items:["work-overview","clients","projects","tasks","upcoming","calendar"]},
+  {label:"Finance",icon:"wallet",items:["finance-overview","invoices","quotations","payments","expenses"]},
   {label:"Business insights",icon:"chart",items:["reports","activity"]},
   {label:"Workspace",icon:"settings",items:["subscription","settings"]},
   {label:"Support",icon:"help",items:["help","documentation","feedback"]},

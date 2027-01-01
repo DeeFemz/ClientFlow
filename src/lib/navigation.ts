@@ -1,5 +1,8 @@
 export const navigation = [
   {slug:"dashboard",label:"Dashboard",icon:"grid"},
+  {slug:"work-overview",label:"Work overview",icon:"folder"},
+  {slug:"upcoming",label:"Upcoming deadlines",icon:"calendar"},
+  {slug:"finance-overview",label:"Finance overview",icon:"wallet"},
   {slug:"clients",label:"Clients",icon:"users"},
   {slug:"projects",label:"Projects",icon:"folder"},
   {slug:"tasks",label:"Tasks",icon:"check"},
